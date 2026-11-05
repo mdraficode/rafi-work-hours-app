@@ -128,7 +128,8 @@
   .rate input{width:140px}
   .total-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border-radius:14px;padding:16px 20px;font-size:15px;font-weight:700;flex-wrap:wrap}
   .total-row b{font-size:26px;font-variant-numeric:tabular-nums}
-  .pkg-row{display:grid;grid-template-columns:26px 28px 1fr 110px 38px;gap:10px;align-items:center;margin-bottom:8px}
+  .pkg-rate-tag{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:12.5px}
+  .pkg-row{display:grid;grid-template-columns:26px 28px 1fr 100px 92px 38px;gap:10px;align-items:center;margin-bottom:8px}
   .pkg-handle{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;color:var(--muted);text-align:center;font-size:15px;line-height:1}
   .pkg-handle:hover{color:var(--accent-2)}
   .pkg-row.drag-src{opacity:.45}
@@ -234,7 +235,7 @@
     .entry{grid-template-columns:1fr 1fr}
     .e-date,.e-tour{grid-column:1/-1}
     .e-actions{grid-column:1/-1;justify-content:flex-start}
-    .pkg-row{grid-template-columns:20px 22px 1fr 92px 34px}
+    .pkg-row{grid-template-columns:20px 22px 1fr 84px 78px 34px}
     .pkg-add{grid-template-columns:1fr auto}
   }
 </style>
@@ -395,6 +396,7 @@
       <input id="i-rate" type="number" min="0" step="0.5" inputmode="decimal" placeholder="e.g. 20">
     </label>
     <div class="total-row"><span>Total income</span><b id="i-total">—</b></div>
+    <p id="i-ratenote" class="hint" style="margin-top:6px"></p>
   </section>
 
   <!-- ============ REPORTS ============ -->
@@ -470,7 +472,7 @@
     <h2 style="margin-top:28px">Settings</h2>
     <div class="settings-block">
       <h3 style="font-size:14px;margin-bottom:6px">Tour packages</h3>
-      <p class="hint">Default hours per package — the New entry form fills them in automatically. Logged entries always keep the hours they were saved with. Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
+      <p class="hint">Default hours per package — the New entry form fills them in automatically. Logged entries always keep the hours they were saved with. The last column is an optional <b>fixed \u20ac/h</b> for that package: set it and the package is always paid at that rate, whatever the worker's own hourly rate is (leave it empty to pay the worker's normal rate). Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
       <div id="pkg-list"></div>
       <div class="pkg-add">
         <input id="p-name" type="text" maxlength="60" placeholder="New package name">
@@ -670,7 +672,10 @@ const DEFAULT_TOURS = [
   { id: 't4', name: 'Snowshoeing', hours: 3 },
   { id: 't5', name: 'Aurora BBQ 2 Places', hours: 3.5 },
   { id: 't6', name: 'Arctic Husky Adventure', hours: 3 },
-  { id: 't7', name: 'Arctic Snow Hotel', hours: 2 }
+  { id: 't7', name: 'Arctic Snow Hotel', hours: 2 },
+  // fixed-rate packages: these pay 20 EUR/h no matter what the worker's own hourly rate is
+  { id: 't8', name: 'Guarantee Aurora Hunting & Photography', hours: 5, rate: 20 },
+  { id: 't9', name: 'Aurora Hunting & Photography in Rovaniemi', hours: 5, rate: 20 }
 ];
 
 function loadState() {
@@ -698,6 +703,27 @@ function normalizeRecord(r) {
   };
 }
 let state = emptyRecord();
+function normRate(v) {                      // positive number, or null when not set
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+function pkgRate(tourId) {                  // a package's own rate, or null
+  const t = (gTours || []).find(x => x.id === tourId);
+  return t ? normRate(t.rate) : null;
+}
+function entryRate(entry, fallbackRate) {   // package rate wins over the worker's rate
+  const pr = entry ? pkgRate(entry.tourId) : null;
+  if (pr != null) return pr;
+  const f = Number(fallbackRate);
+  return Number.isFinite(f) && f > 0 ? f : null;
+}
+function entryMoney(entry, fallbackRate) {  // hours x that entry's rate
+  const r = entryRate(entry, fallbackRate);
+  return r == null ? 0 : entry.hours * r;
+}
+function moneyFor(entries, fallbackRate) {
+  return (entries || []).reduce((sum, e) => sum + entryMoney(e, fallbackRate), 0);
+}
 let gTours = DEFAULT_TOURS.map(t => ({ ...t }));
 let gData = null;
 let myUser = null;
@@ -755,7 +781,10 @@ function setSelectIfPresent(sel, k) {
 function fillTourSelect() {
   const sel = $('f-tour');
   const prev = sel.value;
-  sel.innerHTML = '<option value="">— choose package —</option>' + gTours.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  sel.innerHTML = '<option value="">— choose package —</option>' + gTours.map(t => {
+    const pr = normRate(t.rate);
+    return `<option value="${esc(t.id)}">${esc(t.name)}${pr != null ? ' \u2014 ' + fmtNum(pr) + ' \u20ac/h' : ''}</option>`;
+  }).join('');
   for (const o of sel.options) if (o.value === prev) { sel.value = prev; break; }
   recalcHours();
 }
@@ -776,6 +805,10 @@ function recalcHours() {
   } else {
     badge.className = 'badge normal';
     badge.innerHTML = `Regular day — default <b>${fmtNum(base)} h</b> (you can edit any field)`;
+  }
+  const fixedRate = tour ? normRate(tour.rate) : null;
+  if (fixedRate != null) {
+    badge.innerHTML += ` <span class="pkg-rate-tag">💶 Paid at <b>${fmtNum(fixedRate)} €/h</b> for this package (not your own hourly rate)</span>`;
   }
 }
 function updatePaidPill() {
@@ -912,7 +945,21 @@ function renderIncome() {
     ? `Range ${fmtDate(from)} – ${fmtDate(to)} · of which ❄ double days: ${fmtNum(dbl)} h · regular days: ${fmtNum(total - dbl)} h`
     : 'No logged days in this range yet.';
   const rate = parseNum($('i-rate').value);
-  $('i-total').textContent = (Number.isFinite(rate) && rate > 0) ? eurFmt(total * rate) : 'set hourly income';
+  const earn = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+  const priced = inR.filter(x => entryRate(x, rate) != null).length;
+  $('i-total').textContent = priced ? eurFmt(earn) : 'set hourly income';
+  const pkgPriced = inR.filter(x => pkgRate(x.tourId) != null);
+  const note = $('i-ratenote');
+  if (note) {
+    if (!pkgPriced.length) note.textContent = '';
+    else {
+      const pkgSum = pkgPriced.reduce((sum, x) => sum + x.hours * pkgRate(x.tourId), 0);
+      const rates = [...new Set(pkgPriced.map(x => pkgRate(x.tourId)))].map(r => fmtNum(r) + ' \u20ac/h').join(', ');
+      note.textContent = '\u2022 ' + pkgPriced.length + ' entr' + (pkgPriced.length === 1 ? 'y' : 'ies')
+        + ' paid at the package rate (' + rates + '): ' + eurFmt(pkgSum)
+        + ' \u2014 the rest at ' + (Number.isFinite(rate) && rate > 0 ? fmtNum(rate) + ' \u20ac/h' : 'your hourly rate') + '.';
+    }
+  }
 }
 function renderPackages() {
   if (!$('pkg-list')) return;
@@ -922,6 +969,9 @@ function renderPackages() {
       <span class="pkg-idx">${i + 1}.</span>
       <input class="pkg-name" data-i="${i}" type="text" maxlength="60" value="${esc(t.name)}" aria-label="Package name">
       <input class="pkg-hours" data-i="${i}" type="number" min="0" step="0.5" value="${t.hours}" aria-label="Default hours">
+      <input class="pkg-rate" data-i="${i}" type="number" min="0" step="0.5" value="${normRate(t.rate) != null ? t.rate : ''}"
+             placeholder="worker's" title="Optional fixed \u20ac/h for this package — leave empty to pay the worker's own hourly rate"
+             aria-label="Fixed hourly rate, optional">
       <button class="mini danger" data-del="${i}" title="Delete package">✕</button>
     </div>`).join('');
 }
@@ -988,6 +1038,11 @@ function onPkgChange(e) {
     const v = parseNum(el.value);
     if (v > 0) { tour.hours = Math.round(v * 100) / 100; saveTours(); fillTourSelect(); }
     else el.value = tour.hours;
+  } else if (el.classList.contains('pkg-rate')) {
+    const v = parseNum(el.value);
+    tour.rate = v > 0 ? Math.round(v * 100) / 100 : null;   // empty = worker's own rate
+    el.value = tour.rate != null ? tour.rate : '';
+    saveTours(); fillTourSelect();
   }
 }
 function onPkgClick(e) {
@@ -1193,6 +1248,12 @@ function buildReportBody(from, to) {
   const days = new Set(inR.map(x => x.date)).size;
   const dbl = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const rate = state.hourlyRate;
+  const earnTotal = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+  const pkgRows = inR.filter(x => pkgRate(x.tourId) != null);
+  const rateLabel = pkgRows.length
+    ? (rate != null ? fmtNum(rate) + ' \u20ac/h, ' : '') + pkgRows.length + ' entr' + (pkgRows.length === 1 ? 'y' : 'ies')
+      + ' at its package rate'
+    : (rate != null ? fmtNum(rate) + ' \u20ac/h' : '');
   const paidUntil = state.paidUpToDate;
   const paidInR = inR.filter(x => paidUntil && x.date <= paidUntil);
   const paidH = paidInR.reduce((s, x) => s + x.hours, 0);
@@ -1241,7 +1302,7 @@ function buildReportBody(from, to) {
     <tr><td>Total work hours</td><td><b>${fmtNum(total)} h</b></td></tr>
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
-    <tr><td>Total income${rate ? ' (at ' + eurFmt(rate) + ' / h)' : ''}</td><td><b>${rate ? eurFmt(total * rate) : '— no hourly rate set'}</b></td></tr>
+    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${(rate != null || pkgRows.length) ? eurFmt(earnTotal) : '— no hourly rate set'}</b></td></tr>
     <tr><td>Paid status</td><td>${paidUntil ? 'Paid up to <b>' + fmtDate(paidUntil) + '</b> — ' + paidInR.length + ' days / ' + fmtNum(paidH) + ' h of this range already paid' : 'Nothing marked as paid yet'}</td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
@@ -1337,7 +1398,7 @@ async function downloadXLSXFor(rec, from, to, title) {
   const totalH = inR.reduce((s, x) => s + x.hours, 0);
   const dblH = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const paidH = inR.filter(x => paidUntil && x.date <= paidUntil).reduce((s, x) => s + x.hours, 0);
-  const totalE = rate != null ? Math.round(totalH * rate * 100) / 100 : 0;
+  const totalE = Math.round(inR.reduce((sum, x) => sum + entryMoney(x, rate), 0) * 100) / 100;
 
   // ---- Sheet 1: Work Log
   const ws = {};
@@ -1357,8 +1418,9 @@ async function downloadXLSXFor(rec, from, to, title) {
     put('F', r, { t: 's', v: info.double ? 'Yes' : 'No' });
     put('G', r, { t: 's', v: isPaid ? 'Paid' : 'Open' });
     put('H', r, { t: 's', v: x.note || '' });
-    if (rate != null) put('I', r, { t: 'n', v: rate });
-    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: rate != null ? Math.round(x.hours * rate * 100) / 100 : 0 });
+    const rRate = entryRate(x, rate);                       // package rate first, else the worker's
+    if (rRate != null) put('I', r, { t: 'n', v: rRate });
+    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: Math.round(entryMoney(x, rate) * 100) / 100 });
   });
   put('A', tRow, { t: 's', v: 'TOTAL' });
   put('D', tRow, { t: 'n', f: n ? 'SUM(D2:D' + lastRow + ')' : '0', v: Math.round(totalH * 100) / 100 });
@@ -1394,7 +1456,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     const condd = '(' + AR + '>=DATE(' + y + ',' + m + ',1))*(' + AR + '<DATE(' + y + ',' + (m + 1) + ',1))';
     const inM = inR.filter(x => { const q = parseKey(x.date); return q.getFullYear() === y && q.getMonth() + 1 === m; });
     const mDbl = inM.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
-    const mE = rate != null ? Math.round(inM.reduce((s, x) => s + x.hours, 0) * rate * 100) / 100 : 0;
+    const mE = Math.round(inM.reduce((sum, x) => sum + entryMoney(x, rate), 0) * 100) / 100;
     ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y };
     ms['B' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*1)', v: inM.length };
     ms['C' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*' + DR + ')', v: Math.round(inM.reduce((s, x) => s + x.hours, 0) * 100) / 100 };
@@ -1563,7 +1625,8 @@ function virtualFileFromV1(v1) {
     version: 2,
     updatedAt: typeof v1.updatedAt === 'string' ? v1.updatedAt : null,
     tours: (Array.isArray(v1.tours) && v1.tours.length)
-      ? v1.tours.filter(t => t && t.id && t.name).map(t => ({ id: String(t.id), name: String(t.name), hours: Math.max(0, Number(t.hours) || 0) }))
+      ? v1.tours.filter(t => t && t.id && t.name).map(t => ({ id: String(t.id), name: String(t.name),
+          hours: Math.max(0, Number(t.hours) || 0), rate: normRate(t.rate) }))
       : DEFAULT_TOURS.map(t => ({ ...t })),
     users: [{ ...SEED_RAFI }],
     records: { 'u-rafi': normalizeRecord(v1) },
@@ -1580,7 +1643,8 @@ function normalizeFile(f) {
     for (const k of Object.keys(f.records)) if (f.records[k]) records[k] = normalizeRecord(f.records[k]);
   }
   const tours = Array.isArray(f.tours) && f.tours.length
-    ? f.tours.filter(t => t && t.id && t.name).map(t => ({ id: String(t.id), name: String(t.name), hours: Math.max(0, Number(t.hours) || 0) }))
+    ? f.tours.filter(t => t && t.id && t.name).map(t => ({ id: String(t.id), name: String(t.name),
+        hours: Math.max(0, Number(t.hours) || 0), rate: normRate(t.rate) }))
     : DEFAULT_TOURS.map(t => ({ ...t }));
   const admin = (f.admin && f.admin.salt && f.admin.hash)
     ? { salt: String(f.admin.salt), hash: String(f.admin.hash), mustChange: !!f.admin.mustChange }
@@ -2113,9 +2177,12 @@ async function saveAdminPassword() {
 let selectedWorkerId = null;
 function workerStats(rec, rate) {
   const totalHours = rec.entries.reduce((s, e) => s + e.hours, 0);
-  const paidHours = rec.paidUpToDate ? rec.entries.filter(e => e.date <= rec.paidUpToDate).reduce((s, e) => s + e.hours, 0) : 0;
-  const paid = rate != null ? paidHours * rate : null;
-  const unpaid = rate != null ? (totalHours - paidHours) * rate : null;
+  const paidE = rec.paidUpToDate ? rec.entries.filter(e => e.date <= rec.paidUpToDate) : [];
+  const openE = rec.paidUpToDate ? rec.entries.filter(e => e.date > rec.paidUpToDate) : rec.entries.slice();
+  const paidHours = paidE.reduce((s, e) => s + e.hours, 0);
+  const hasRate = rate != null || rec.entries.some(e => entryRate(e, rate) != null);
+  const paid = hasRate ? moneyFor(paidE, rate) : null;
+  const unpaid = hasRate ? moneyFor(openE, rate) : null;
   const last = rec.entries.length ? rec.entries.map(e => e.date).sort().pop() : null;
   return { totalHours, paidHours, paid, unpaid, last, count: rec.entries.length };
 }
