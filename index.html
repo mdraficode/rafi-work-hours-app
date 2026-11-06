@@ -216,6 +216,7 @@
   .wd-stat b{font-size:15px}
   /* --- print (only the report, always light) --- */
   @media print {
+    html, body{background:#fff !important;color:#111 !important}
     body.has-report *{visibility:hidden}
     body.has-report #report-area, body.has-report #report-area *{visibility:visible}
     body.has-report #report-area{position:absolute;left:0;top:0;width:100%}
@@ -2461,7 +2462,21 @@ $('b-import').addEventListener('click', () => $('b-file').click());
 $('b-file').addEventListener('change', onImport);
 $('theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('r-generate').addEventListener('click', generateReport);
-$('r-print').addEventListener('click', () => window.print());
+$('r-print').addEventListener('click', printReport);
+function printReport() {
+  const job = 'Work Hour Records report '
+    + (lastReport ? lastReport.from + ' \u2192 ' + lastReport.to : '');
+  // inside the Android app the WebView cannot print by itself — hand it to the system print service
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.printPage === 'function') {
+      window.AndroidBridge.printPage(job);
+      toast('Opening the Android print dialog — choose \u201cSave as PDF\u201d.');
+      return;
+    }
+  } catch (e) { /* fall back to the browser print below */ }
+  if (typeof window.print === 'function') { window.print(); return; }
+  toast('This browser cannot print. Use \u201cDownload HTML\u201d and print that file instead.');
+}
 $('r-html').addEventListener('click', () => {
   if (!lastReport) return;
   downloadFile('rafi-report_' + lastReport.from + '_to_' + lastReport.to + '.html', reportDoc(), 'text/html');
