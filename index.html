@@ -367,8 +367,7 @@
       <div id="log-summary" class="log-summary"></div>
       <button id="reset-paid" class="ghost">↺ Reset paid status</button>
     </div>
-    <p class="hint">Press <b>Mark as paid</b> on any day — every logged day up to and including that date turns grey,
-      showing that those hours have been paid. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
+    <p class="hint">Paid entries are shown in grey. Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
     <div id="log-list"></div>
   </section>
 
@@ -398,6 +397,8 @@
     </label>
     <div class="total-row"><span>Total income</span><b id="i-total">—</b></div>
     <p id="i-ratenote" class="hint" style="margin-top:6px"></p>
+    <div class="report-actions"><button id="i-mark-paid" type="button" class="primary">✓ Mark as paid for selected range</button></div>
+    <p id="i-paid-summary" class="hint" aria-live="polite"></p>
   </section>
 
   <!-- ============ REPORTS ============ -->
@@ -696,12 +697,21 @@ function normalizeRecord(r) {
   return {
     entries: Array.isArray(r.entries) ? r.entries.filter(x => x && x.date && x.tourName && Number.isFinite(Number(x.hours))).map(x => ({
       id: String(x.id || newId()), date: String(x.date), tourId: String(x.tourId || ''), tourName: String(x.tourName),
-      hours: Math.round(Number(x.hours) * 100) / 100, note: typeof x.note === 'string' ? x.note : ''
+      hours: Math.round(Number(x.hours) * 100) / 100, note: typeof x.note === 'string' ? x.note : '',
+      paid: x.paid === true
     })) : [],
     paidUpToDate: typeof r.paidUpToDate === 'string' ? r.paidUpToDate : null,
     hourlyRate: (r.hourlyRate != null && Number.isFinite(Number(r.hourlyRate))) ? Number(r.hourlyRate) : null,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : null
   };
+}
+// Existing paid-up-to markers remain valid; range marks apply only to existing entries.
+function entryIsPaid(entry, rec) {
+  return entry.paid === true || !!(rec.paidUpToDate && entry.date <= rec.paidUpToDate);
+}
+function clearPaid(rec) {
+  rec.paidUpToDate = null;
+  rec.entries.forEach(e => { e.paid = false; });
 }
 let state = emptyRecord();
 function normRate(v) {                      // positive number, or null when not set
@@ -814,9 +824,13 @@ function recalcHours() {
 }
 function updatePaidPill() {
   const p = $('paid-pill');
+  const paidCount = state.entries.filter(e => entryIsPaid(e, state)).length;
   if (state.paidUpToDate) {
     p.className = 'pill paid';
-    p.innerHTML = `✅ Paid up to <b>${fmtDate(state.paidUpToDate)}</b>`;
+    p.textContent = `✅ Paid up to ${fmtDate(state.paidUpToDate)}${paidCount ? ` · ${paidCount} paid entries` : ''}`;
+  } else if (paidCount) {
+    p.className = 'pill paid';
+    p.textContent = `✅ ${paidCount} paid ${paidCount === 1 ? 'entry' : 'entries'}`;
   } else {
     p.className = 'pill';
     p.textContent = 'No paid mark yet';
@@ -824,7 +838,6 @@ function updatePaidPill() {
 }
 function renderLog() {
   const list = $('log-list');
-  const paidUntil = state.paidUpToDate;
   const total = state.entries.reduce((s, e) => s + e.hours, 0);
   $('log-summary').innerHTML = state.entries.length
     ? `<b>${state.entries.length}</b> work day${state.entries.length > 1 ? 's' : ''} · <b>${fmtNum(total)} h</b> logged in total`
@@ -836,7 +849,7 @@ function renderLog() {
   const sorted = [...state.entries].sort((a, b) => b.date.localeCompare(a.date));
   list.innerHTML = sorted.map(e => {
     const info = doubleInfo(e.date);
-    const isPaid = !!(paidUntil && e.date <= paidUntil);
+    const isPaid = entryIsPaid(e, state);
     return `<div class="entry${isPaid ? ' paid' : ''}">
       <div class="e-date"><b>${fmtDateLong(e.date)}</b>${info.double
         ? `<span class="e-tag">❄ ${esc(info.label)}</span>`
@@ -938,6 +951,9 @@ function renderIncome() {
   }
   const inR = state.entries.filter(x => x.date >= from && x.date <= to);
   const total = inR.reduce((s, x) => s + x.hours, 0);
+  const paidCount = inR.filter(x => entryIsPaid(x, state)).length;
+  $('i-mark-paid').disabled = !from || !to || !inR.length || paidCount === inR.length;
+  $('i-paid-summary').textContent = inR.length ? `${paidCount} of ${inR.length} entries paid in this range.` : 'No entries to mark as paid in this range.';
   const days = new Set(inR.map(x => x.date)).size;
   const dbl = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   $('i-days').textContent = String(days);
@@ -996,7 +1012,7 @@ function addEntry() {
   if (!(h > 0)) { toast('Enter the work hours for this day.'); return; }
   const hours = Math.round(h * 100) / 100;
   state.entries.push({ id: newId(), date, tourId: tour.id, tourName: tour.name, hours });
-  save(); renderLog();
+  save(); renderLog(); renderIncome();
   toast(`Logged ${fmtNum(hours)} h on ${fmtDateLong(date)} — ${tour.name}`);
   resetEntryForm();
 }
@@ -1007,12 +1023,13 @@ function onLogClick(e) {
   if (!entry) return;
   if (btn.dataset.act === 'paid') {
     if (!state.paidUpToDate || entry.date > state.paidUpToDate) state.paidUpToDate = entry.date;
-    save(); renderLog(); updatePaidPill();
+    save(); renderLog(); updatePaidPill(); renderIncome();
+    if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
     toast(`Paid up to ${fmtDate(entry.date)} — all days before it are now greyed out.`);
   } else if (btn.dataset.act === 'del') {
     if (!confirm(`Delete this entry?\n${fmtDateLong(entry.date)} — ${entry.tourName}, ${fmtNum(entry.hours)} h`)) return;
     state.entries = state.entries.filter(x => x.id !== entry.id);
-    save(); renderLog();
+    save(); renderLog(); updatePaidPill(); renderIncome();
   }
 }
 function applyPreset(r, fromSel, toSel, after) {
@@ -1260,7 +1277,7 @@ function buildReportBody(from, to) {
       + ' at its package rate'
     : (rate != null ? fmtNum(rate) + ' \u20ac/h' : '');
   const paidUntil = state.paidUpToDate;
-  const paidInR = inR.filter(x => paidUntil && x.date <= paidUntil);
+  const paidInR = inR.filter(x => entryIsPaid(x, state));
   const paidH = paidInR.reduce((s, x) => s + x.hours, 0);
 
   const months = {};
@@ -1279,7 +1296,7 @@ function buildReportBody(from, to) {
 
   const dayRows = inR.map(x => {
     const info = doubleInfo(x.date);
-    const isPaid = !!(paidUntil && x.date <= paidUntil);
+    const isPaid = entryIsPaid(x, state);
     return `<tr class="${isPaid ? 'rp-paid' : ''}">
       <td>${fmtDateLong(x.date)}</td>
       <td>${esc(x.tourName)}</td>
@@ -1308,7 +1325,7 @@ function buildReportBody(from, to) {
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
     <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${(rate != null || pkgRows.length) ? eurFmt(earnTotal) : '— no hourly rate set'}</b></td></tr>
-    <tr><td>Paid status</td><td>${paidUntil ? 'Paid up to <b>' + fmtDate(paidUntil) + '</b> — ' + paidInR.length + ' days / ' + fmtNum(paidH) + ' h of this range already paid' : 'Nothing marked as paid yet'}</td></tr>
+    <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (legacy paid up to ' + fmtDate(paidUntil) + ')' : '')}</td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
   <h3>Monthly summary</h3>
@@ -1362,11 +1379,10 @@ function reportCSV() {
   const { from, to } = lastReport;
   const inR = state.entries.filter(x => x.date >= from && x.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.tourName.localeCompare(b.tourName));
-  const paidUntil = state.paidUpToDate;
   const lines = ['Date,Day of week,Tour package,Hours,Day type,Status,Note'];
   for (const x of inR) {
     const info = doubleInfo(x.date);
-    const isPaid = !!(paidUntil && x.date <= paidUntil);
+    const isPaid = entryIsPaid(x, state);
     lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], x.tourName, fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || ''].map(csvCell).join(','));
   }
   const total = inR.reduce((s, x) => s + x.hours, 0);
@@ -1402,7 +1418,7 @@ async function downloadXLSXFor(rec, from, to, title) {
   const tRow = lastRow + 1;        // TOTAL row
   const totalH = inR.reduce((s, x) => s + x.hours, 0);
   const dblH = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
-  const paidH = inR.filter(x => paidUntil && x.date <= paidUntil).reduce((s, x) => s + x.hours, 0);
+  const paidH = inR.filter(x => entryIsPaid(x, rec)).reduce((s, x) => s + x.hours, 0);
   const totalE = Math.round(inR.reduce((sum, x) => sum + entryMoney(x, rate), 0) * 100) / 100;
 
   // ---- Sheet 1: Work Log
@@ -1414,7 +1430,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     const r = i + 2;
     const p = parseKey(x.date);
     const info = doubleInfo(x.date);
-    const isPaid = !!(paidUntil && x.date <= paidUntil);
+    const isPaid = entryIsPaid(x, rec);
     put('A', r, { t: 'd', v: new Date(p.getFullYear(), p.getMonth(), p.getDate()), z: 'yyyy-mm-dd' });
     put('B', r, { t: 's', v: DAY_S[p.getDay()] });
     put('C', r, { t: 's', v: x.tourName });
@@ -1436,7 +1452,7 @@ async function downloadXLSXFor(rec, from, to, title) {
   setV('Total hours (sum of column D)', { t: 'n', f: 'D' + tRow, v: Math.round(totalH * 100) / 100 });
   setV('Hours on ❄ double days (already included in total)', { t: 'n', f: n ? 'SUMIF(F2:F' + lastRow + ',"Yes",D2:D' + lastRow + ')' : '0', v: Math.round(dblH * 100) / 100 });
   setV('Hours on regular days', { t: 'n', f: n ? 'SUMIF(F2:F' + lastRow + ',"No",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - dblH) * 100) / 100 });
-  setV('Paid hours (paid up to ' + (paidUntil ? fmtDate(paidUntil) : 'not set') + ')', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Paid",D2:D' + lastRow + ')' : '0', v: Math.round(paidH * 100) / 100 });
+  setV('Paid hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Paid",D2:D' + lastRow + ')' : '0', v: Math.round(paidH * 100) / 100 });
   setV('Open (unpaid) hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Open",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - paidH) * 100) / 100 });
   if (rate != null) setV('Hourly rate (€/h)', { t: 'n', v: rate });
   setV('Estimated earnings (€) (sum of column J)', { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE });
@@ -1491,7 +1507,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     '   Column I = hourly rate, Column J = D × I (live formula) = estimated earnings per day.',
     '   Row "TOTAL" and the block below it are all live formulas (SUM / SUMIF / COUNT) over the table above.',
     '2. Sheet "Monthly" sums the Work Log per month with SUMPRODUCT over real dates — every figure can be traced back.',
-    '3. Paid/Open (column G): days on or before the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + ') are "Paid", the rest "Open".',
+    '3. Paid/Open (column G): entries individually marked paid, or on or before the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), are "Paid".',
     '4. Earnings are estimates using the current hourly rate (' + (rate != null ? rate + ' €/h' : 'no rate set') + ').',
     '',
     'No cell needs any input — just read the formulas (shown in the formula bar) and compare with the app.'
@@ -2182,8 +2198,8 @@ async function saveAdminPassword() {
 let selectedWorkerId = null;
 function workerStats(rec, rate) {
   const totalHours = rec.entries.reduce((s, e) => s + e.hours, 0);
-  const paidE = rec.paidUpToDate ? rec.entries.filter(e => e.date <= rec.paidUpToDate) : [];
-  const openE = rec.paidUpToDate ? rec.entries.filter(e => e.date > rec.paidUpToDate) : rec.entries.slice();
+  const paidE = rec.entries.filter(e => entryIsPaid(e, rec));
+  const openE = rec.entries.filter(e => !entryIsPaid(e, rec));
   const paidHours = paidE.reduce((s, e) => s + e.hours, 0);
   const hasRate = rate != null || rec.entries.some(e => entryRate(e, rate) != null);
   const paid = hasRate ? moneyFor(paidE, rate) : null;
@@ -2205,7 +2221,7 @@ function renderWorkers() {
       '<div><span class="wname">' + esc(u.name) + '</span> <span class="hint">· worker</span>' +
       '<div class="wstats"><span><b>' + fmtNum(st.totalHours) + ' h</b> total</span><span>' + st.count + ' entries</span>' +
       (st.last ? '<span>last ' + fmtDate(st.last) + '</span>' : '') +
-      (rec.paidUpToDate ? '<span>paid up to <b>' + fmtDate(rec.paidUpToDate) + '</b></span>' : '<span>not paid yet</span>') +
+      (rec.paidUpToDate ? '<span>paid up to <b>' + fmtDate(rec.paidUpToDate) + '</b></span>' : '<span>' + rec.entries.filter(e => entryIsPaid(e, rec)).length + ' paid entries</span>') +
       (rec.hourlyRate != null ? '<span>' + fmtNum(rec.hourlyRate) + ' €/h</span>' : '') + '</div></div>' +
       '<button class="ghost" type="button">View details</button></div>';
   }).join('');
@@ -2237,11 +2253,11 @@ function renderWorkerDetail(u, rec) {
   $('wd-del-text').textContent = 'This permanently deletes the account, its hourly rate and '
     + st.count + ' logged work ' + (st.count === 1 ? 'entry' : 'entries') + '. It cannot be undone.';
   const rows = rec.entries.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(e => {
-    const paid = rec.paidUpToDate ? e.date <= rec.paidUpToDate : false;
+    const paid = entryIsPaid(e, rec);
     const dbl = doubleInfo(e.date).double;
     return '<div class="entry' + (paid ? ' paid' : '') + '" style="display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;padding:8px 34px 8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px">' +
       '<b>' + fmtDate(e.date) + '</b><span>' + esc(e.tourName) + (dbl ? ' <span class="hint">❄</span>' : '') + '</span>' +
-      '<b>' + fmtNum(e.hours) + ' h</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
+      '<b>' + fmtNum(e.hours) + ' h · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
       '<button class="note-btn' + (e.note ? ' has' : '') + '" type="button" data-note="' + e.id + '" title="' + (e.note ? 'View note' : 'Add a note') + '">📝</button>' +
       '<div class="note-pop hidden" data-pop="' + e.id + '"></div></div>';
   }).join('');
@@ -2341,7 +2357,7 @@ $('wd-setpaid').addEventListener('click', () => {
   const d = $('wd-paid').value;
   workerDetailSave((rec) => { rec.paidUpToDate = d || null; },
     'chore: paid status for worker' + (d ? ' up to ' + d : ' reset'),
-    d ? 'Paid up to ' + fmtDate(d) + ' saved.' : 'Paid status reset.');
+    d ? 'Paid up to ' + fmtDate(d) + ' saved.' : 'Paid-up-to date cleared; range marks are unchanged.');
 });
 $('wd-setrate').addEventListener('click', () => {
   const r = parseNum($('wd-rate').value);
@@ -2350,7 +2366,7 @@ $('wd-setrate').addEventListener('click', () => {
     'chore: hourly rate for worker', 'Hourly rate updated.');
 });
 $('wd-unpaid').addEventListener('click', () => {
-  workerDetailSave((rec) => { rec.paidUpToDate = null; },
+  workerDetailSave((rec) => { clearPaid(rec); },
     'chore: paid status reset for worker', 'Paid status reset.');
 });
 $('wd-remove').addEventListener('click', () => {
@@ -2448,13 +2464,26 @@ $('f-add').addEventListener('click', addEntry);
 $('i-from').addEventListener('change', renderIncome);
 $('i-to').addEventListener('change', renderIncome);
 $('i-rate').addEventListener('input', () => { state.hourlyRate = parseNum($('i-rate').value) || null; save(); renderIncome(); });
+$('i-mark-paid').addEventListener('click', () => {
+  const from = $('i-from').value, to = $('i-to').value;
+  if (!from || !to || from > to) { toast('Choose a valid date range first.'); return; }
+  const inRange = state.entries.filter(e => e.date >= from && e.date <= to);
+  const open = inRange.filter(e => !entryIsPaid(e, state));
+  if (!open.length) { toast(inRange.length ? 'All entries in this range are already paid.' : 'No entries in this range.'); return; }
+  if (!confirm(`Mark work records from ${fmtDate(from)} to ${fmtDate(to)} as paid?\n\n${open.length} open ${open.length === 1 ? 'entry' : 'entries'} will be marked paid. Records outside this range will not be changed.`)) return;
+  open.forEach(e => { e.paid = true; });
+  save(); renderLog(); updatePaidPill(); renderIncome();
+  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+  toast(`${open.length} ${open.length === 1 ? 'entry' : 'entries'} marked paid.`);
+});
 document.querySelectorAll('.presets button[data-range]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.range, $('i-from'), $('i-to'), renderIncome)));
 document.querySelectorAll('.presets button[data-range-report]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.rangeReport, $('r-from'), $('r-to'))));
 $('reset-paid').addEventListener('click', () => {
-  if (!state.paidUpToDate) return;
-  if (!confirm('Un-grey ALL logged days (clear the paid-up-to date)?')) return;
-  state.paidUpToDate = null;
-  save(); renderLog(); updatePaidPill();
+  if (!state.paidUpToDate && !state.entries.some(e => e.paid === true)) return;
+  if (!confirm('Reset ALL paid statuses, including paid ranges and the paid-up-to date?')) return;
+  clearPaid(state);
+  save(); renderLog(); updatePaidPill(); renderIncome();
+  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
   toast('Paid status reset.');
 });
 $('log-list').addEventListener('click', onLogClick);
