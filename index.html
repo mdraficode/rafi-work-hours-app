@@ -333,7 +333,8 @@
   <section id="tab-new" class="card">
     <h2>Log a working day</h2>
     <p class="hint">Sequence: <b>Date → Tour package → Work hours</b>. Work hours are pre-filled with the package default —
-      Sundays and Finnish public holidays are doubled automatically <b>❄</b> — but every field stays editable.</p>
+      Sundays and Finnish public holidays are doubled automatically <b>❄</b> — but every field stays editable.
+      The hours field stores <b>payable hours</b>, not necessarily actual time worked. On a double day, if you change it, enter twice the actual hours (for example, 4 hours worked → 8 payable hours).</p>
     <div class="form">
       <div class="field"><label for="f-date">1 · Date</label><select id="f-date"></select></div>
       <div class="field"><label for="f-tour">2 · Tour package</label><select id="f-tour"></select></div>
@@ -348,15 +349,14 @@
       <ul>
         <li>All <b>Sundays</b></li>
         <li>New Year's Day (1.1) · Epiphany (6.1)</li>
-        <li>Good Friday · Easter Sunday (moveable — Easter 2026: 5.4)</li>
+        <li>Good Friday · Easter Sunday · Easter Monday · Ascension Day · Pentecost (moveable)</li>
         <li>May Day (1.5)</li>
         <li>Midsummer's Eve (Friday) &amp; Midsummer's Day (Saturday) — midsummer 2026: 19.–20.6</li>
         <li>All Saints' Day (Saturday between 31.10 and 6.11) — 2026: 31.10</li>
         <li>Independence Day (6.12)</li>
         <li>Christmas Eve (24.12) · Christmas Day (25.12) · Second Day of Christmas (26.12)</li>
       </ul>
-      <p style="margin:8px 0 0">Moveable dates are calculated automatically for any year. Easter Monday, Ascension and Pentecost are
-      <i>not</i> Finnish public holidays, so they are not doubled — if your employer pays them double, just type the hours in manually.</p>
+      <p style="margin:8px 0 0">Moveable dates are calculated automatically for any year. Midsummer's Eve and Christmas Eve are also doubled here as an app policy; entitlement to premiums on those eves depends on your agreement. Saved entries retain their original payable hours, even if the holiday list changes.</p>
     </details>
   </section>
 
@@ -374,7 +374,7 @@
   <!-- ============ TOTAL INCOME ============ -->
   <section id="tab-income" class="card hidden">
     <h2>Total income</h2>
-    <p class="hint">Pick a date range — the total logged work hours inside it appear below. Add your hourly income and the total is calculated.</p>
+    <p class="hint">Pick a date range to see the saved payable hours and estimated income. Double-day hours are already included at twice the default; they are not multiplied again here. Saved hours do not change when holiday rules change.</p>
     <div class="range">
       <div class="field"><label for="i-from">From</label><select id="i-from"></select></div>
       <span class="dash">–</span>
@@ -606,7 +606,7 @@ function easterSunday(year) {
   return new Date(year, month - 1, day);
 }
 
-/* Finnish national public holidays (rules per Finnish law; works for any year) */
+/* Finnish public holidays plus the app's Midsummer/Christmas Eve double-pay policy. */
 const holidayCache = {};
 function holidaysForYear(year) {
   if (holidayCache[year]) return holidayCache[year];
@@ -618,6 +618,12 @@ function holidaysForYear(year) {
   const goodFriday = new Date(easter); goodFriday.setDate(easter.getDate() - 2);
   add(goodFriday, 'Good Friday');
   add(easter, 'Easter Sunday');
+  const easterMonday = new Date(easter); easterMonday.setDate(easter.getDate() + 1);
+  add(easterMonday, 'Easter Monday');
+  const ascension = new Date(easter); ascension.setDate(easter.getDate() + 39);
+  add(ascension, 'Ascension Day');
+  const pentecost = new Date(easter); pentecost.setDate(easter.getDate() + 49);
+  add(pentecost, 'Pentecost');
   add(new Date(year, 4, 1), 'May Day');
   const mid = new Date(year, 5, 20);              // Midsummer's Day: Saturday 20.-26.6
   while (mid.getDay() !== 6) mid.setDate(mid.getDate() + 1);
@@ -840,7 +846,7 @@ function renderLog() {
   const list = $('log-list');
   const total = state.entries.reduce((s, e) => s + e.hours, 0);
   $('log-summary').innerHTML = state.entries.length
-    ? `<b>${state.entries.length}</b> work day${state.entries.length > 1 ? 's' : ''} · <b>${fmtNum(total)} h</b> logged in total`
+    ? `<b>${state.entries.length}</b> entr${state.entries.length === 1 ? 'y' : 'ies'} · <b>${fmtNum(total)} payable h</b> logged in total`
     : '';
   if (!state.entries.length) {
     list.innerHTML = '<div class="empty">No work days logged yet — add your first tour from the <b>＋ New entry</b> tab.</div>';
@@ -964,7 +970,8 @@ function renderIncome() {
   const rate = parseNum($('i-rate').value);
   const earn = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
   const priced = inR.filter(x => entryRate(x, rate) != null).length;
-  $('i-total').textContent = priced ? eurFmt(earn) : 'set hourly income';
+  const unpriced = inR.length - priced;
+  $('i-total').textContent = !inR.length ? '—' : unpriced ? 'Incomplete — missing hourly rate' : eurFmt(earn);
   const pkgPriced = inR.filter(x => pkgRate(x.tourId) != null);
   const note = $('i-ratenote');
   if (note) {
@@ -976,6 +983,7 @@ function renderIncome() {
         + ' paid at the package rate (' + rates + '): ' + eurFmt(pkgSum)
         + ' \u2014 the rest at ' + (Number.isFinite(rate) && rate > 0 ? fmtNum(rate) + ' \u20ac/h' : 'your hourly rate') + '.';
     }
+    if (unpriced) note.textContent += ' ⚠ ' + unpriced + ' ' + (unpriced === 1 ? 'entry has' : 'entries have') + ' no hourly rate. Ask the admin to set it before relying on the income total.';
   }
 }
 function renderPackages() {
@@ -1008,6 +1016,7 @@ function addEntry() {
   const date = $('f-date').value;
   const tour = gTours.find(t => t.id === $('f-tour').value);
   const h = parseNum($('f-hours').value);
+  if (!date) { toast('Choose a date first.'); return; }
   if (!tour) { toast('Choose a tour package first.'); return; }
   if (!(h > 0)) { toast('Enter the work hours for this day.'); return; }
   const hours = Math.round(h * 100) / 100;
@@ -1214,7 +1223,7 @@ function onImport(e) {
       if (!data || !Array.isArray(data.entries)) throw new Error('bad');
       state = normalizeRecord(data);
       save();
-      if (state.hourlyRate != null) $('i-rate').value = fmtNum(state.hourlyRate);
+      $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
       renderAll();
       toast('Backup imported.');
     } catch (err) {
@@ -1272,6 +1281,7 @@ function buildReportBody(from, to) {
   const rate = state.hourlyRate;
   const earnTotal = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
   const pkgRows = inR.filter(x => pkgRate(x.tourId) != null);
+  const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
   const rateLabel = pkgRows.length
     ? (rate != null ? fmtNum(rate) + ' \u20ac/h, ' : '') + pkgRows.length + ' entr' + (pkgRows.length === 1 ? 'y' : 'ies')
       + ' at its package rate'
@@ -1324,7 +1334,7 @@ function buildReportBody(from, to) {
     <tr><td>Total work hours</td><td><b>${fmtNum(total)} h</b></td></tr>
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
-    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${(rate != null || pkgRows.length) ? eurFmt(earnTotal) : '— no hourly rate set'}</b></td></tr>
+    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries have no hourly rate' : eurFmt(earnTotal)}</b></td></tr>
     <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (legacy paid up to ' + fmtDate(paidUntil) + ')' : '')}</td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
@@ -1419,7 +1429,8 @@ async function downloadXLSXFor(rec, from, to, title) {
   const totalH = inR.reduce((s, x) => s + x.hours, 0);
   const dblH = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const paidH = inR.filter(x => entryIsPaid(x, rec)).reduce((s, x) => s + x.hours, 0);
-  const totalE = Math.round(inR.reduce((sum, x) => sum + entryMoney(x, rate), 0) * 100) / 100;
+  const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
+  const totalE = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
 
   // ---- Sheet 1: Work Log
   const ws = {};
@@ -1441,21 +1452,23 @@ async function downloadXLSXFor(rec, from, to, title) {
     put('H', r, { t: 's', v: x.note || '' });
     const rRate = entryRate(x, rate);                       // package rate first, else the worker's
     if (rRate != null) put('I', r, { t: 'n', v: rRate });
-    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: Math.round(entryMoney(x, rate) * 100) / 100 });
+    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate), z: '#,##0.00' });
   });
-  put('A', tRow, { t: 's', v: 'TOTAL' });
+  put('A', tRow, { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' });
   put('D', tRow, { t: 'n', f: n ? 'SUM(D2:D' + lastRow + ')' : '0', v: Math.round(totalH * 100) / 100 });
-  put('J', tRow, { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE });
+  put('J', tRow, { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE, z: '#,##0.00' });
   let vr = tRow + 2;
   const setV = (label, cell) => { put('A', vr, { t: 's', v: label }); put('D', vr, cell); vr++; };
-  setV('Work days', { t: 'n', f: n ? 'COUNT(A2:A' + lastRow + ')' : '0', v: n });
+  const uniqueDays = new Set(inR.map(x => x.date)).size;
+  setV('Work days', { t: 'n', f: n ? 'SUMPRODUCT(1/COUNTIF(A2:A' + lastRow + ',A2:A' + lastRow + '))' : '0', v: uniqueDays });
+  if (unpriced) setV('⚠ Entries missing rate (excluded from earnings)', { t: 'n', f: n ? 'COUNTBLANK(I2:I' + lastRow + ')' : '0', v: unpriced });
   setV('Total hours (sum of column D)', { t: 'n', f: 'D' + tRow, v: Math.round(totalH * 100) / 100 });
   setV('Hours on ❄ double days (already included in total)', { t: 'n', f: n ? 'SUMIF(F2:F' + lastRow + ',"Yes",D2:D' + lastRow + ')' : '0', v: Math.round(dblH * 100) / 100 });
   setV('Hours on regular days', { t: 'n', f: n ? 'SUMIF(F2:F' + lastRow + ',"No",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - dblH) * 100) / 100 });
   setV('Paid hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Paid",D2:D' + lastRow + ')' : '0', v: Math.round(paidH * 100) / 100 });
   setV('Open (unpaid) hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Open",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - paidH) * 100) / 100 });
   if (rate != null) setV('Hourly rate (€/h)', { t: 'n', v: rate });
-  setV('Estimated earnings (€) (sum of column J)', { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE });
+  setV('Estimated earnings (€) (sum of column J)', { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE, z: '#,##0.00' });
   ws['!ref'] = 'A1:J' + Math.max(vr, tRow);
   ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 9 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }];
 
@@ -1476,21 +1489,22 @@ async function downloadXLSXFor(rec, from, to, title) {
     const r = i + 2;
     const condd = '(' + AR + '>=DATE(' + y + ',' + m + ',1))*(' + AR + '<DATE(' + y + ',' + (m + 1) + ',1))';
     const inM = inR.filter(x => { const q = parseKey(x.date); return q.getFullYear() === y && q.getMonth() + 1 === m; });
+    const mDays = new Set(inM.map(x => x.date)).size;
     const mDbl = inM.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
-    const mE = Math.round(inM.reduce((sum, x) => sum + entryMoney(x, rate), 0) * 100) / 100;
-    ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y };
-    ms['B' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*1)', v: inM.length };
-    ms['C' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*' + DR + ')', v: Math.round(inM.reduce((s, x) => s + x.hours, 0) * 100) / 100 };
-    ms['D' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*(' + FR + '="Yes")*' + DR + ')', v: Math.round(mDbl * 100) / 100 };
-    ms['E' + r] = { t: 'n', f: 'SUMPRODUCT(' + condd + '*' + JR + ')', v: mE };
-    sums.B += inM.length; sums.C += inM.reduce((s, x) => s + x.hours, 0); sums.D += mDbl; sums.E += mE;
+    const mE = inM.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+    ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y + (inM.some(x => entryRate(x, rate) == null) ? ' (earnings incomplete)' : '') };
+    ms['B' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '/COUNTIF(' + AR + ',' + AR + '))' : '0', v: mDays };
+    ms['C' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + DR + ')' : '0', v: Math.round(inM.reduce((s, x) => s + x.hours, 0) * 100) / 100 };
+    ms['D' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*(' + FR + '="Yes")*' + DR + ')' : '0', v: Math.round(mDbl * 100) / 100 };
+    ms['E' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + JR + ')' : '0', v: mE, z: '#,##0.00' };
+    sums.B += mDays; sums.C += inM.reduce((s, x) => s + x.hours, 0); sums.D += mDbl; sums.E += mE;
   });
   const mTot = months.length + 2;
-  ms['A' + mTot] = { t: 's', v: 'TOTAL' };
+  ms['A' + mTot] = { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' };
   ms['B' + mTot] = { t: 'n', f: months.length ? 'SUM(B2:B' + (mTot - 1) + ')' : '0', v: sums.B };
   ms['C' + mTot] = { t: 'n', f: months.length ? 'SUM(C2:C' + (mTot - 1) + ')' : '0', v: Math.round(sums.C * 100) / 100 };
   ms['D' + mTot] = { t: 'n', f: months.length ? 'SUM(D2:D' + (mTot - 1) + ')' : '0', v: Math.round(sums.D * 100) / 100 };
-  ms['E' + mTot] = { t: 'n', f: months.length ? 'SUM(E2:E' + (mTot - 1) + ')' : '0', v: Math.round(sums.E * 100) / 100 };
+  ms['E' + mTot] = { t: 'n', f: months.length ? 'SUM(E2:E' + (mTot - 1) + ')' : '0', v: sums.E, z: '#,##0.00' };
   ms['!ref'] = 'A1:E' + mTot;
   ms['!cols'] = [{ wch: 18 }, { wch: 8 }, { wch: 10 }, { wch: 24 }, { wch: 12 }];
 
@@ -1498,10 +1512,11 @@ async function downloadXLSXFor(rec, from, to, title) {
   const notes = [
     '❄ ' + who + ' — Excel verification report',
     '',
-    'Generated: ' + fmtDateLong(keyOf(new Date())) + '  ·  Period: ' + fmtDate(from) + ' – ' + fmtDate(to) + '  ·  ' + n + ' work day(s)',
+    'Generated: ' + fmtDateLong(keyOf(new Date())) + '  ·  Period: ' + fmtDate(from) + ' – ' + fmtDate(to) + '  ·  ' + n + ' entr' + (n === 1 ? 'y' : 'ies'),
     '',
+    ...(unpriced ? ['WARNING: ' + unpriced + ' entries have no rate and are excluded from earnings. Totals are incomplete.', ''] : []),
     'HOW TO VERIFY THE CALCULATIONS',
-    '1. Sheet "Work Log" has one row per logged work day, exactly as saved in the app.',
+    '1. Sheet "Work Log" has one row per logged entry, exactly as saved in the app. Work days count distinct dates.',
     '   Column D = hours as logged (already final — the app doubles the DEFAULT hours on ❄ days before saving).',
     '   Column F marks ❄ double days (Sundays and Finnish public holidays) for reference only.',
     '   Column I = hourly rate, Column J = D × I (live formula) = estimated earnings per day.',
@@ -1755,7 +1770,7 @@ async function cloudSync() {
         state = theirs;
         adopted = true;
         writeCache();
-        if (state.hourlyRate != null) $('i-rate').value = fmtNum(state.hourlyRate);
+        $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
       }
       if (toursChanged || adopted) { fillTourSelect(); renderAll(); }
     }
@@ -1839,7 +1854,7 @@ async function enterApp(user, freshFile) {
   APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== 'new'));
   $('gate').classList.add('hidden');
   $('app').classList.remove('hidden');
-  if (state.hourlyRate != null) $('i-rate').value = fmtNum(state.hourlyRate);
+  $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
   $('f-date').value = keyOf(new Date());
   const wpWho = $('wp-who');
   if (wpWho) wpWho.textContent = user.name;
@@ -2206,21 +2221,22 @@ function workerStats(rec, rate) {
   const openE = rec.entries.filter(e => !entryIsPaid(e, rec));
   const paidHours = paidE.reduce((s, e) => s + e.hours, 0);
   const hasRate = rate != null || rec.entries.some(e => entryRate(e, rate) != null);
-  const paid = hasRate ? moneyFor(paidE, rate) : null;
-  const unpaid = hasRate ? moneyFor(openE, rate) : null;
+  const paid = hasRate && paidE.every(e => entryRate(e, rate) != null) ? moneyFor(paidE, rate) : null;
+  const unpaid = hasRate && openE.every(e => entryRate(e, rate) != null) ? moneyFor(openE, rate) : null;
   const last = rec.entries.length ? rec.entries.map(e => e.date).sort().pop() : null;
   return { totalHours, paidHours, paid, unpaid, last, count: rec.entries.length };
 }
 function renderWorkers() {
   if (!isAdmin || !gData) return;
   const users = gData.users;
-  let totH = 0, totPaid = 0, totUnpaid = 0;
+  let totH = 0, totPaid = 0, totUnpaid = 0, missingRates = 0;
   const rows = users.map(u => {
     const rec = gData.records[u.id] ? normalizeRecord(gData.records[u.id]) : emptyRecord();
     const st = workerStats(rec, rec.hourlyRate);
     totH += st.totalHours;
     if (st.paid != null) totPaid += st.paid;
     if (st.unpaid != null) totUnpaid += st.unpaid;
+    if (rec.entries.some(e => entryRate(e, rec.hourlyRate) == null)) missingRates++;
     return '<div class="worker-row" data-wid="' + u.id + '">' +
       '<div><span class="wname">' + esc(u.name) + '</span> <span class="hint">· worker</span>' +
       '<div class="wstats"><span><b>' + fmtNum(st.totalHours) + ' h</b> total</span><span>' + st.count + ' entries</span>' +
@@ -2232,7 +2248,8 @@ function renderWorkers() {
   $('worker-list').innerHTML = rows || '<p class="hint">No worker accounts yet.</p>';
   $('workers-overview').innerHTML = 'All workers: <b>' + fmtNum(totH) + ' h</b> total · ' + users.length + ' account(s)' +
     (totPaid > 0 ? ' · estimated paid <b>' + eurFmt(totPaid) + '</b>' : '') +
-    (totUnpaid > 0.005 ? ' · estimated unpaid <b>' + eurFmt(totUnpaid) + '</b>' : '');
+    (totUnpaid > 0.005 ? ' · estimated unpaid <b>' + eurFmt(totUnpaid) + '</b>' : '') +
+    (missingRates ? ' · ⚠ estimates incomplete: missing rates for ' + missingRates + ' worker(s)' : '');
   if (selectedWorkerId && !users.some(u => u.id === selectedWorkerId)) {
     selectedWorkerId = null;
     $('worker-detail').classList.add('hidden');
