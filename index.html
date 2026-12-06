@@ -1860,6 +1860,10 @@ function enterAdmin() {
   myUser = null;
   isAdmin = true;
   state = emptyRecord();
+  // Admin can open directly, without a worker session ever having populated gTours.
+  // Always use the freshly fetched shared list before displaying or editing packages.
+  gTours = (gData && Array.isArray(gData.tours)) ? gData.tours.map(t => ({ ...t })) : [];
+  renderPackages();
   try { localStorage.setItem(SESSION_KEY, 'admin'); } catch (e) {}
   $('app-title').textContent = 'Admin Panel';
   document.title = "Admin Panel — Work Hour Records";
