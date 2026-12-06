@@ -489,7 +489,7 @@
     <h2 style="margin-top:28px">Settings</h2>
     <div class="settings-block">
       <h3 style="font-size:14px;margin-bottom:6px">Tour packages</h3>
-      <p class="hint">Default hours per package — the New entry form fills them in automatically. Logged entries always keep the hours they were saved with. The <b>fixed \u20ac/h</b> field is optional for each package: set it and the package is always paid at that rate, whatever the worker's own hourly rate is (leave it empty to pay the worker's normal rate). Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
+      <p class="hint">Default hours per package — the New entry form fills them in automatically. Renaming a package updates its name in linked work logs and reports; saved hours and pay are unchanged. The <b>fixed \u20ac/h</b> field is optional for each package: set it and the package is always paid at that rate, whatever the worker's own hourly rate is (leave it empty to pay the worker's normal rate). Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
       <div id="pkg-list"></div>
       <div class="pkg-add">
         <input id="p-name" type="text" maxlength="60" placeholder="New package name">
@@ -739,6 +739,11 @@ function normRate(v) {                      // positive number, or null when not
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
+// Work entries link to a package by stable ID; keep the saved name for deleted or unlinked packages.
+function entryTourName(entry) {
+  const tour = entry && entry.tourId ? gTours.find(t => t.id === entry.tourId) : null;
+  return tour ? tour.name : (entry && entry.tourName ? entry.tourName : '');
+}
 function pkgRate(tourId) {                  // a package's own rate, or null
   const t = (gTours || []).find(x => x.id === tourId);
   return t ? normRate(t.rate) : null;
@@ -875,7 +880,7 @@ function renderLog() {
       <div class="e-date"><b>${fmtDateLong(e.date)}</b>${info.double
         ? `<span class="e-tag">❄ ${esc(info.label)}</span>`
         : '<span class="e-tag reg">regular</span>'}</div>
-      <div class="e-tour">${esc(e.tourName)}</div>
+      <div class="e-tour">${esc(entryTourName(e))}</div>
       <div class="e-hours">${fmtNum(e.hours)} h</div>
       <div class="e-status"><span class="chip ${isPaid ? 'paid' : 'open'}">${isPaid ? 'Paid' : 'Open'}</span></div>
       <div class="e-actions">
@@ -1060,7 +1065,7 @@ function onLogClick(e) {
     if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
     toast(`Paid up to ${fmtDate(entry.date)} — all days before it are now greyed out.`);
   } else if (btn.dataset.act === 'del') {
-    if (!confirm(`Delete this entry?\n${fmtDateLong(entry.date)} — ${entry.tourName}, ${fmtNum(entry.hours)} h`)) return;
+    if (!confirm(`Delete this entry?\n${fmtDateLong(entry.date)} — ${entryTourName(entry)}, ${fmtNum(entry.hours)} h`)) return;
     state.entries = state.entries.filter(x => x.id !== entry.id);
     save(); renderLog(); updatePaidPill(); renderIncome();
   }
@@ -1087,7 +1092,7 @@ function onPkgChange(e) {
   if (!tour) return;
   if (el.classList.contains('pkg-name')) {
     const v = el.value.replace(/[\r\n]+/g, ' ').trim();
-    if (v) { el.value = v; tour.name = v; saveTours(); fillTourSelect(); }
+    if (v) { el.value = v; tour.name = v; saveTours(); fillTourSelect(); refreshAdminLogNames(); }
     else el.value = tour.name;
     resizePackageName(el);
   } else if (el.classList.contains('pkg-hours')) {
@@ -1108,7 +1113,7 @@ function onPkgClick(e) {
   if (!t) return;
   if (!confirm(`Delete package "${t.name}"?\nLogged entries keep the hours they were saved with.`)) return;
   gTours.splice(Number(btn.dataset.del), 1);
-  saveTours(); renderPackages(); fillTourSelect();
+  saveTours(); renderPackages(); fillTourSelect(); refreshAdminLogNames();
   toast(`Removed "${t.name}".`);
 }
 function addPackage() {
@@ -1291,7 +1296,7 @@ function reportRange() {
 }
 function buildReportBody(from, to) {
   const inR = state.entries.filter(x => x.date >= from && x.date <= to)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.tourName.localeCompare(b.tourName));
+    .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
   const now = new Date();
   const head = `<div class="rep-head">
     <div class="rep-title">❄ ${brand()} — Work report</div>
@@ -1334,18 +1339,19 @@ function buildReportBody(from, to) {
     const isPaid = entryIsPaid(x, state);
     return `<tr class="${isPaid ? 'rp-paid' : ''}">
       <td>${fmtDateLong(x.date)}</td>
-      <td>${esc(x.tourName)}</td>
+      <td>${esc(entryTourName(x))}</td>
       <td>${fmtNum(x.hours)} h</td>
       <td>${info.double ? '❄ ' + esc(info.label) : 'Regular'}</td>
       <td>${isPaid ? 'Paid' : 'Open'}</td>
       <td style="max-width:190px;word-break:break-word">${x.note ? esc(x.note) : ''}</td></tr>`;
   }).join('');
 
-  const tours = {};
+  const tours = Object.create(null);
   for (const x of inR) {
-    if (!tours[x.tourName]) tours[x.tourName] = { count: 0, hours: 0 };
-    tours[x.tourName].count++;
-    tours[x.tourName].hours += x.hours;
+    const name = entryTourName(x);
+    if (!tours[name]) tours[name] = { count: 0, hours: 0 };
+    tours[name].count++;
+    tours[name].hours += x.hours;
   }
   const tourRows = Object.keys(tours).sort((a, b) => tours[b].hours - tours[a].hours).map(n =>
     `<tr><td>${esc(n)}</td><td>${tours[n].count}</td><td>${fmtNum(tours[n].hours)} h</td><td>${total ? Math.round(tours[n].hours / total * 100) : 0}%</td></tr>`
@@ -1413,12 +1419,12 @@ function csvCell(v) { v = String(v); return /[",\n;]/.test(v) ? '"' + v.replace(
 function reportCSV() {
   const { from, to } = lastReport;
   const inR = state.entries.filter(x => x.date >= from && x.date <= to)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.tourName.localeCompare(b.tourName));
+    .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
   const lines = ['Date,Day of week,Tour package,Hours,Day type,Status,Note'];
   for (const x of inR) {
     const info = doubleInfo(x.date);
     const isPaid = entryIsPaid(x, state);
-    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], x.tourName, fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || ''].map(csvCell).join(','));
+    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || ''].map(csvCell).join(','));
   }
   const total = inR.reduce((s, x) => s + x.hours, 0);
   lines.push(['Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', ''].join(','));
@@ -1444,7 +1450,7 @@ async function downloadXLSXFor(rec, from, to, title) {
   let XLSX;
   try { XLSX = await loadXLSX(); } catch (e) { toast('⚠ ' + e.message); return; }
   const inR = (rec.entries || []).filter(x => x.date >= from && x.date <= to)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.tourName.localeCompare(b.tourName));
+    .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
   const paidUntil = rec.paidUpToDate;
   const rate = rec.hourlyRate;
   const who = title ? title + "'s Work Record" : brand();
@@ -1469,7 +1475,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     const isPaid = entryIsPaid(x, rec);
     put('A', r, { t: 'd', v: new Date(p.getFullYear(), p.getMonth(), p.getDate()), z: 'yyyy-mm-dd' });
     put('B', r, { t: 's', v: DAY_S[p.getDay()] });
-    put('C', r, { t: 's', v: x.tourName });
+    put('C', r, { t: 's', v: entryTourName(x) });
     put('D', r, { t: 'n', v: x.hours });
     put('E', r, { t: 's', v: info.double ? info.label : 'Regular' });
     put('F', r, { t: 's', v: info.double ? 'Yes' : 'No' });
@@ -1797,7 +1803,10 @@ async function cloudSync() {
         writeCache();
         $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
       }
-      if (toursChanged || adopted) { fillTourSelect(); renderAll(); }
+      if (toursChanged || adopted) {
+        fillTourSelect(); renderAll();
+        if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+      }
     }
     setCloudStatus('synced');
   } catch (e) {
@@ -2301,13 +2310,22 @@ function renderWorkerDetail(u, rec) {
   const rows = rec.entries.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(e => {
     const paid = entryIsPaid(e, rec);
     const dbl = doubleInfo(e.date).double;
-    return '<div class="entry' + (paid ? ' paid' : '') + '" style="display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;padding:8px 34px 8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px">' +
-      '<b>' + fmtDate(e.date) + '</b><span>' + esc(e.tourName) + (dbl ? ' <span class="hint">❄</span>' : '') + '</span>' +
+    return '<div class="entry' + (paid ? ' paid' : '') + '" data-work-id="' + esc(e.id) + '" style="display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;padding:8px 34px 8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px">' +
+      '<b>' + fmtDate(e.date) + '</b><span><span class="wd-tour-name">' + esc(entryTourName(e)) + '</span>' + (dbl ? ' <span class="hint">❄</span>' : '') + '</span>' +
       '<b>' + fmtNum(e.hours) + ' h · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
       '<button class="note-btn' + (e.note ? ' has' : '') + '" type="button" data-note="' + e.id + '" title="' + (e.note ? 'View note' : 'Add a note') + '">📝</button>' +
       '<div class="note-pop hidden" data-pop="' + e.id + '"></div></div>';
   }).join('');
   $('wd-log').innerHTML = rows || '<p class="hint">No entries logged yet.</p>';
+}
+// Refresh only the name text so an open admin form or unsaved note is not disturbed.
+function refreshAdminLogNames() {
+  if (!selectedWorkerId || !gData || !gData.records[selectedWorkerId]) return;
+  const entries = new Map((gData.records[selectedWorkerId].entries || []).map(e => [String(e.id), e]));
+  document.querySelectorAll('#wd-log [data-work-id]').forEach(row => {
+    const e = entries.get(row.dataset.workId), label = row.querySelector('.wd-tour-name');
+    if (e && label) label.textContent = entryTourName(e);
+  });
 }
 function selectWorker(id) {
   if (!gData) return;
@@ -2493,7 +2511,7 @@ $('worker-detail').addEventListener('click', (e) => {
   const rec = normalizeRecord(gData.records[u.id] || {});
   const en = rec.entries.find(x => x.id === btn.dataset.wdel);
   if (!en) return;
-  if (!confirm('Delete this entry for ' + u.name + '?\n' + fmtDateLong(en.date) + ' — ' + en.tourName + ', ' + fmtNum(en.hours) + ' h')) return;
+  if (!confirm('Delete this entry for ' + u.name + '?\n' + fmtDateLong(en.date) + ' — ' + entryTourName(en) + ', ' + fmtNum(en.hours) + ' h')) return;
   workerDetailSave((rec2) => { rec2.entries = rec2.entries.filter(x => x.id !== en.id); },
     'chore: delete entry for ' + u.name, 'Entry deleted.');
 });
