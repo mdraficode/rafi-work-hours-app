@@ -103,7 +103,17 @@
   .e-date b{display:block;font-size:14px;margin-bottom:3px}
   .e-tag{font-size:11.5px;color:var(--dbl);background:var(--dbl-bg);border:1px solid var(--dbl-line);padding:1px 7px;border-radius:999px;white-space:nowrap;display:inline-block}
   .e-tag.reg{background:#eef2f6;border-color:#dfe7ee;color:var(--muted)}
+  #log-list .entry{cursor:pointer}
+  #log-list .entry:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
   .e-tour{font-weight:600}
+  .entry-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 70px rgba(0,0,0,.35)}
+  .entry-dialog::backdrop{background:rgba(5,16,25,.62)}
+  .entry-dialog h2{font-size:19px;margin:0 0 8px}
+  .entry-dialog input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
+  .entry-dialog .field{margin:12px 0}
+  .entry-dialog textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:75px;resize:vertical}
+  .entry-dialog .dialog-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+  .entry-dialog .error{color:var(--danger);font-weight:600;min-height:1.2em}
   .e-hours{font-weight:800;font-variant-numeric:tabular-nums}
   .chip{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
   .chip.paid{background:var(--paid-bg);color:var(--paid)}
@@ -358,6 +368,11 @@
       </div>
       <div class="field"><label>&nbsp;</label><button id="f-add" class="primary">Add to log</button></div>
     </div>
+    <div id="f-custom-fields" class="form hidden" style="margin-top:12px">
+      <div class="field"><label for="f-custom-name">Custom package name</label><input id="f-custom-name" type="text" maxlength="120" placeholder="Enter a name"></div>
+      <div class="field"><label for="f-custom-actual">Actual hours worked</label><input id="f-custom-actual" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5"></div>
+    </div>
+    <p id="f-custom-hint" class="hint hidden">Enter actual hours above. Payable hours are calculated for the selected date and can be adjusted. Custom entries use your normal hourly rate.</p>
     <div id="day-badge" class="badge normal"></div>
     <details class="holidayref">
       <summary>Which days count as double (❄)?</summary>
@@ -382,8 +397,21 @@
       <div id="log-summary" class="log-summary"></div>
       <button id="reset-paid" class="ghost">↺ Reset paid status</button>
     </div>
-    <p class="hint">Paid entries are shown in grey. Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
+    <p class="hint">Tap an entry to edit it. Paid entries are shown in grey. Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
     <div id="log-list"></div>
+    <dialog id="entry-dialog" class="entry-dialog" aria-labelledby="edit-title" aria-describedby="edit-explain">
+      <h2 id="edit-title">Edit work entry</h2>
+      <p id="edit-explain" class="hint">Hours below are final payable hours, including any double-day multiplier. Changing the date or package does not recalculate them; check and adjust them yourself.</p>
+      <div class="field"><label for="edit-date">Date</label><input id="edit-date" type="date" required></div>
+      <div class="field"><label for="edit-tour">Package</label><select id="edit-tour"></select></div>
+      <div id="edit-custom-field" class="field hidden"><label for="edit-custom-name">Custom package name</label><input id="edit-custom-name" type="text" maxlength="120"></div>
+      <div class="field"><label for="edit-hours">Payable hours</label><input id="edit-hours" type="number" min="0" step="any" inputmode="decimal" required></div>
+      <p id="edit-day-info" class="hint"></p>
+      <div class="field"><label for="edit-note">Note</label><textarea id="edit-note" maxlength="500" placeholder="Optional note"></textarea></div>
+      <p id="edit-paid-info" class="hint"></p>
+      <p id="edit-error" class="error" role="alert"></p>
+      <div class="dialog-actions"><button id="edit-cancel" class="ghost" type="button">Cancel</button><button id="edit-save" class="primary" type="button">Save changes</button></div>
+    </dialog>
   </section>
 
   <!-- ============ TOTAL INCOME ============ -->
@@ -719,7 +747,7 @@ function normalizeRecord(r) {
     entries: Array.isArray(r.entries) ? r.entries.filter(x => x && x.date && x.tourName && Number.isFinite(Number(x.hours))).map(x => ({
       id: String(x.id || newId()), date: String(x.date), tourId: String(x.tourId || ''), tourName: String(x.tourName),
       hours: Math.round(Number(x.hours) * 100) / 100, note: typeof x.note === 'string' ? x.note : '',
-      paid: x.paid === true
+      paid: x.paid === true, ...(x.paidExclude === true ? { paidExclude: true } : {})
     })) : [],
     paidUpToDate: typeof r.paidUpToDate === 'string' ? r.paidUpToDate : null,
     hourlyRate: (r.hourlyRate != null && Number.isFinite(Number(r.hourlyRate))) ? Number(r.hourlyRate) : null,
@@ -728,11 +756,11 @@ function normalizeRecord(r) {
 }
 // Existing paid-up-to markers remain valid; range marks apply only to existing entries.
 function entryIsPaid(entry, rec) {
-  return entry.paid === true || !!(rec.paidUpToDate && entry.date <= rec.paidUpToDate);
+  return entry.paid === true || !!(!entry.paidExclude && rec.paidUpToDate && entry.date <= rec.paidUpToDate);
 }
 function clearPaid(rec) {
   rec.paidUpToDate = null;
-  rec.entries.forEach(e => { e.paid = false; });
+  rec.entries.forEach(e => { e.paid = false; e.paidExclude = false; });
 }
 let state = emptyRecord();
 function normRate(v) {                      // positive number, or null when not set
@@ -815,25 +843,36 @@ function setSelectIfPresent(sel, k) {
   if (!k) return;
   for (const o of sel.options) if (o.value === k) { sel.value = k; return; }
 }
+const CUSTOM_TOUR = '__custom_entry__';
+const REMOVED_TOUR = '__removed_entry__';
 function fillTourSelect() {
   const sel = $('f-tour');
   const prev = sel.value;
   sel.innerHTML = '<option value="">— choose package —</option>' + gTours.map(t => {
     const pr = normRate(t.rate);
     return `<option value="${esc(t.id)}">${esc(t.name)}${pr != null ? ' \u2014 ' + fmtNum(pr) + ' \u20ac/h' : ''}</option>`;
-  }).join('');
+  }).join('') + '<option value="' + CUSTOM_TOUR + '">Custom</option>';
   for (const o of sel.options) if (o.value === prev) { sel.value = prev; break; }
+  const savedHours = $('f-hours').value;
   recalcHours();
+  if (prev && sel.value === prev && savedHours !== '') $('f-hours').value = savedHours;
 }
 function recalcHours() {
   const tour = gTours.find(t => t.id === $('f-tour').value);
   const key = $('f-date').value;
-  const base = tour ? tour.hours : 0;
+  const custom = $('f-tour').value === CUSTOM_TOUR;
+  $('f-custom-fields').classList.toggle('hidden', !custom);
+  $('f-custom-hint').classList.toggle('hidden', !custom);
+  const customHours = parseNum($('f-custom-actual').value);
+  const base = custom ? (customHours > 0 ? customHours : 0) : (tour ? tour.hours : 0);
   const info = key ? doubleInfo(key) : { double: false, label: '' };
   const def = info.double ? base * 2 : base;
   $('f-hours').value = def > 0 ? fmtNum(def) : '';
   const badge = $('day-badge');
-  if (!tour) {
+  if (custom && !(base > 0)) {
+    badge.className = info.double ? 'badge double' : 'badge normal';
+    badge.textContent = info.double ? 'Double day: enter actual hours above to calculate payable hours.' : 'Enter actual hours above to calculate payable hours.';
+  } else if (!tour && !custom) {
     badge.className = 'badge normal';
     badge.innerHTML = 'Pick a date and a package — default hours fill in automatically (❄ Sundays &amp; Finnish holidays count double)';
   } else if (info.double) {
@@ -841,7 +880,7 @@ function recalcHours() {
     badge.innerHTML = `❄ <b>${esc(info.label)}</b> — double day: ${fmtNum(base)} h × 2 = <b>${fmtNum(def)} h</b>`;
   } else {
     badge.className = 'badge normal';
-    badge.innerHTML = `Regular day — default <b>${fmtNum(base)} h</b> (you can edit any field)`;
+    badge.innerHTML = `Regular day — ${custom ? 'actual' : 'default'} <b>${fmtNum(base)} h</b> (you can edit payable hours)`;
   }
   const fixedRate = tour ? normRate(tour.rate) : null;
   if (fixedRate != null) {
@@ -851,9 +890,10 @@ function recalcHours() {
 function updatePaidPill() {
   const p = $('paid-pill');
   const paidCount = state.entries.filter(e => entryIsPaid(e, state)).length;
+  const exceptions = state.entries.filter(e => state.paidUpToDate && e.date <= state.paidUpToDate && !entryIsPaid(e, state)).length;
   if (state.paidUpToDate) {
     p.className = 'pill paid';
-    p.textContent = `✅ Paid up to ${fmtDate(state.paidUpToDate)}${paidCount ? ` · ${paidCount} paid entries` : ''}`;
+    p.textContent = `✅ Paid up to ${fmtDate(state.paidUpToDate)}${exceptions ? ` · ${exceptions} open ${exceptions === 1 ? 'exception' : 'exceptions'}` : ''}${paidCount ? ` · ${paidCount} paid entries` : ''}`;
   } else if (paidCount) {
     p.className = 'pill paid';
     p.textContent = `✅ ${paidCount} paid ${paidCount === 1 ? 'entry' : 'entries'}`;
@@ -876,7 +916,7 @@ function renderLog() {
   list.innerHTML = sorted.map(e => {
     const info = doubleInfo(e.date);
     const isPaid = entryIsPaid(e, state);
-    return `<div class="entry${isPaid ? ' paid' : ''}">
+    return `<div class="entry${isPaid ? ' paid' : ''}" data-entry-id="${esc(e.id)}" tabindex="0" aria-label="Edit ${esc(entryTourName(e))} on ${esc(fmtDate(e.date))}">
       <div class="e-date"><b>${fmtDateLong(e.date)}</b>${info.double
         ? `<span class="e-tag">❄ ${esc(info.label)}</span>`
         : '<span class="e-tag reg">regular</span>'}</div>
@@ -884,6 +924,7 @@ function renderLog() {
       <div class="e-hours">${fmtNum(e.hours)} h</div>
       <div class="e-status"><span class="chip ${isPaid ? 'paid' : 'open'}">${isPaid ? 'Paid' : 'Open'}</span></div>
       <div class="e-actions">
+        <button class="mini" type="button" data-act="edit" data-id="${esc(e.id)}">Edit</button>
         ${isPaid ? '' : `<button class="mini" data-act="paid" data-id="${e.id}">Mark as paid</button>`}
         <button class="mini danger" data-act="del" data-id="${e.id}" title="Delete entry">✕</button>
       </div>
@@ -1038,29 +1079,128 @@ function resetEntryForm() {
   if ($('f-date').value !== today) setSelectIfPresent($('f-date'), today);
   $('f-tour').value = '';
   $('f-hours').value = '';
+  $('f-custom-name').value = '';
+  $('f-custom-actual').value = '';
   recalcHours();
   $('f-date').focus();
 }
 function addEntry() {
   const date = $('f-date').value;
   const tour = gTours.find(t => t.id === $('f-tour').value);
+  const custom = $('f-tour').value === CUSTOM_TOUR;
+  const customName = $('f-custom-name').value.trim().replace(/\s+/g, ' ');
   const h = parseNum($('f-hours').value);
   if (!date) { toast('Choose a date first.'); return; }
-  if (!tour) { toast('Choose a tour package first.'); return; }
-  if (!(h > 0)) { toast('Enter the work hours for this day.'); return; }
+  if (!tour && !custom) { toast('Choose a tour package first.'); return; }
+  if (custom && !customName) { toast('Enter a custom package name.'); $('f-custom-name').focus(); return; }
+  if (custom && !(parseNum($('f-custom-actual').value) > 0)) { toast('Enter the actual hours worked for the custom entry.'); $('f-custom-actual').focus(); return; }
+  if (!(h > 0)) { toast('Enter the payable hours for this day.'); return; }
   const hours = Math.round(h * 100) / 100;
-  state.entries.push({ id: newId(), date, tourId: tour.id, tourName: tour.name, hours });
+  if (!Number.isFinite(hours) || !(hours > 0)) { toast('Payable hours must be at least 0.01.'); return; }
+  const name = custom ? customName : tour.name;
+  state.entries.push({ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours });
   save(); renderLog(); renderIncome();
-  toast(`Logged ${fmtNum(hours)} h on ${fmtDateLong(date)} — ${tour.name}`);
+  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+  toast(`Logged ${fmtNum(hours)} h on ${fmtDateLong(date)} — ${name}`);
   resetEntryForm();
 }
+// Editing operates on saved payable hours. It never silently re-doubles old records.
+let editingEntry = null;
+function closeEntryEditor() {
+  const dialog = $('entry-dialog');
+  if (dialog.open && typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+  editingEntry = null;
+}
+function editDayInfo() {
+  const date = $('edit-date').value;
+  const info = date ? doubleInfo(date) : null;
+  const tour = gTours.find(t => t.id === $('edit-tour').value);
+  const rate = tour ? normRate(tour.rate) : null;
+  $('edit-custom-field').classList.toggle('hidden', $('edit-tour').value !== CUSTOM_TOUR);
+  $('edit-day-info').textContent = (info && info.double ? '❄ ' + info.label + ': check that payable hours include double pay. ' : 'Regular day. ')
+    + (rate != null ? 'Package rate: ' + fmtNum(rate) + ' €/h.' : 'Uses your normal hourly rate (unless the saved package has a fixed rate).');
+}
+function openEntryEditor(id) {
+  const entry = state.entries.find(e => e.id === id);
+  if (!entry) return;
+  closeNotePop();
+  editingEntry = { id, snapshot: JSON.stringify(entry) };
+  const select = $('edit-tour');
+  select.innerHTML = gTours.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + (normRate(t.rate) != null ? ' — ' + fmtNum(t.rate) + ' €/h' : '') + '</option>').join('');
+  if (entry.tourId && !gTours.some(t => t.id === entry.tourId)) {
+    select.insertAdjacentHTML('beforeend', '<option value="' + REMOVED_TOUR + '">' + esc(entry.tourName) + ' (package removed)</option>');
+  }
+  select.insertAdjacentHTML('beforeend', '<option value="' + CUSTOM_TOUR + '">Custom</option>');
+  select.value = !entry.tourId ? CUSTOM_TOUR : gTours.some(t => t.id === entry.tourId) ? entry.tourId : REMOVED_TOUR;
+  $('edit-custom-name').value = !entry.tourId ? entry.tourName : '';
+  $('edit-date').value = entry.date;
+  $('edit-hours').value = fmtNum(entry.hours);
+  $('edit-note').value = entry.note || '';
+  $('edit-paid-info').textContent = entryIsPaid(entry, state)
+    ? 'This entry is marked Paid. Saving a change to its date, package or hours requires confirmation; the paid status will be kept.'
+    : 'This entry is Open. Its paid status will be kept if you change the date.';
+  $('edit-error').textContent = '';
+  editDayInfo();
+  const dialog = $('entry-dialog');
+  if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
+  else dialog.setAttribute('open', '');
+  $('edit-date').focus();
+}
+function saveEntryEditor() {
+  if (!editingEntry) return;
+  const entry = state.entries.find(e => e.id === editingEntry.id);
+  const error = $('edit-error');
+  if (!entry || JSON.stringify(entry) !== editingEntry.snapshot) {
+    error.textContent = 'This entry changed while editing. Cancel and open it again to avoid overwriting newer changes.'; return;
+  }
+  const date = $('edit-date').value, choice = $('edit-tour').value;
+  const h = parseNum($('edit-hours').value), hours = Math.round(h * 100) / 100;
+  const tour = gTours.find(t => t.id === choice);
+  const customName = $('edit-custom-name').value.trim().replace(/\s+/g, ' ');
+  if (!date || !$('edit-date').validity.valid) { error.textContent = 'Choose a valid date.'; return; }
+  if (!tour && choice !== CUSTOM_TOUR && choice !== REMOVED_TOUR) { error.textContent = 'Choose a package.'; return; }
+  if (choice === REMOVED_TOUR && (!entry.tourId || gTours.some(t => t.id === entry.tourId))) { error.textContent = 'The package list changed. Cancel and open this entry again.'; return; }
+  if (choice === CUSTOM_TOUR && !customName) { error.textContent = 'Enter a custom package name.'; return; }
+  if (!Number.isFinite(hours) || !(hours > 0)) { error.textContent = 'Enter payable hours of at least 0.01.'; return; }
+  const tourId = tour ? tour.id : choice === REMOVED_TOUR ? entry.tourId : '';
+  const tourName = tour ? tour.name : choice === REMOVED_TOUR ? entry.tourName : customName;
+  const paid = entryIsPaid(entry, state);
+  const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName);
+  if (paid && financialChange && !confirm('This entry is already marked Paid. Changing its date, package or hours may change its calculated pay. Keep it marked Paid and save the changes?')) return;
+  entry.date = date; entry.tourId = tourId; entry.tourName = tourName;
+  entry.hours = hours; entry.note = $('edit-note').value.trim();
+  // Preserve the individual paid/open status even if crossing an older paid-up-to boundary.
+  if (paid) { entry.paid = true; entry.paidExclude = false; }
+  else { entry.paid = false; entry.paidExclude = !!(state.paidUpToDate && date <= state.paidUpToDate); }
+  closeEntryEditor(); save(); renderLog(); renderIncome(); updatePaidPill();
+  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+  toast('Work entry updated.');
+}
+$('edit-tour').addEventListener('change', editDayInfo);
+$('edit-date').addEventListener('change', editDayInfo);
+$('edit-cancel').addEventListener('click', closeEntryEditor);
+$('edit-save').addEventListener('click', saveEntryEditor);
+$('entry-dialog').addEventListener('cancel', () => { editingEntry = null; });
+$('log-list').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-entry-id]')) {
+    e.preventDefault(); openEntryEditor(e.target.dataset.entryId);
+  }
+});
 function onLogClick(e) {
   const btn = e.target.closest('button[data-act]');
-  if (!btn) return;
+  if (!btn) {
+    if (e.target.closest('button, a, input, textarea, select, .note-pop')) return;
+    const row = e.target.closest('[data-entry-id]');
+    if (row) openEntryEditor(row.dataset.entryId);
+    return;
+  }
   const entry = state.entries.find(x => x.id === btn.dataset.id);
   if (!entry) return;
+  if (btn.dataset.act === 'edit') { openEntryEditor(entry.id); return; }
   if (btn.dataset.act === 'paid') {
     if (!state.paidUpToDate || entry.date > state.paidUpToDate) state.paidUpToDate = entry.date;
+    state.entries.forEach(x => { if (x.date <= entry.date) x.paidExclude = false; });
     save(); renderLog(); updatePaidPill(); renderIncome();
     if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
     toast(`Paid up to ${fmtDate(entry.date)} — all days before it are now greyed out.`);
@@ -1366,7 +1506,7 @@ function buildReportBody(from, to) {
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
     <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries have no hourly rate' : eurFmt(earnTotal)}</b></td></tr>
-    <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (legacy paid up to ' + fmtDate(paidUntil) + ')' : '')}</td></tr>
+    <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (paid-up-to date ' + fmtDate(paidUntil) + ', with possible individual exceptions)' : '')}</td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
   <h3>Monthly summary</h3>
@@ -1553,7 +1693,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     '   Column I = hourly rate, Column J = D × I (live formula) = estimated earnings per day.',
     '   Row "TOTAL" and the block below it are all live formulas (SUM / SUMIF / COUNT) over the table above.',
     '2. Sheet "Monthly" sums the Work Log per month with SUMPRODUCT over real dates — every figure can be traced back.',
-    '3. Paid/Open (column G): entries individually marked paid, or on or before the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), are "Paid".',
+    '3. Paid/Open (column G) reflects individual paid marks and the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), including any open exceptions.',
     '4. Earnings are estimates using the current hourly rate (' + (rate != null ? rate + ' €/h' : 'no rate set') + ').',
     '',
     'No cell needs any input — just read the formulas (shown in the formula bar) and compare with the app.'
@@ -1898,6 +2038,8 @@ async function enterApp(user, freshFile) {
   if (wpMsg) wpMsg.textContent = '';
   $('f-tour').value = '';
   $('f-hours').value = '';
+  $('f-custom-name').value = '';
+  $('f-custom-actual').value = '';
   recalcHours();
   fillTourSelect();
   renderAll();
@@ -1931,6 +2073,7 @@ function enterAdmin() {
 function logout() {
   const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
   if (nm && !confirm('Log out of ' + nm + '?')) return;
+  closeEntryEditor();
   myUser = null; isAdmin = false; selectedWorkerId = null;
   state = emptyRecord();
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
@@ -2275,7 +2418,7 @@ function renderWorkers() {
       '<div><span class="wname">' + esc(u.name) + '</span> <span class="hint">· worker</span>' +
       '<div class="wstats"><span><b>' + fmtNum(st.totalHours) + ' h</b> total</span><span>' + st.count + ' entries</span>' +
       (st.last ? '<span>last ' + fmtDate(st.last) + '</span>' : '') +
-      (rec.paidUpToDate ? '<span>paid up to <b>' + fmtDate(rec.paidUpToDate) + '</b></span>' : '<span>' + rec.entries.filter(e => entryIsPaid(e, rec)).length + ' paid entries</span>') +
+      (rec.paidUpToDate ? '<span>paid up to <b>' + fmtDate(rec.paidUpToDate) + '</b>' + (rec.entries.some(e => e.date <= rec.paidUpToDate && !entryIsPaid(e, rec)) ? ' (with open exceptions)' : '') + '</span>' : '<span>' + rec.entries.filter(e => entryIsPaid(e, rec)).length + ' paid entries</span>') +
       (rec.hourlyRate != null ? '<span>' + fmtNum(rec.hourlyRate) + ' €/h</span>' : '') + '</div></div>' +
       '<button class="ghost" type="button">View details</button></div>';
   }).join('');
@@ -2296,7 +2439,7 @@ function renderWorkerDetail(u, rec) {
     '<div class="wd-stat"><div class="hint">Total hours</div><b>' + fmtNum(st.totalHours) + ' h</b></div>' +
     '<div class="wd-stat"><div class="hint">Entries</div><b>' + st.count + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Hourly rate</div><b>' + (rec.hourlyRate != null ? fmtNum(rec.hourlyRate) + ' €/h' : '—') + '</b></div>' +
-    '<div class="wd-stat"><div class="hint">Paid up to</div><b>' + (rec.paidUpToDate ? fmtDate(rec.paidUpToDate) : 'not yet') + '</b></div>' +
+    '<div class="wd-stat"><div class="hint">Paid up to</div><b>' + (rec.paidUpToDate ? fmtDate(rec.paidUpToDate) + (rec.entries.some(e => e.date <= rec.paidUpToDate && !entryIsPaid(e, rec)) ? ' (exceptions open)' : '') : 'not yet') + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Paid (est.)</div><b>' + (st.paid != null ? eurFmt(st.paid) : '—') + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Unpaid (est.)</div><b>' + (st.unpaid != null ? eurFmt(st.unpaid) : '—') + '</b></div>';
   $('wd-paid').value = rec.paidUpToDate || '';
@@ -2419,7 +2562,7 @@ $('worker-list').addEventListener('click', (e) => {
 });
 $('wd-setpaid').addEventListener('click', () => {
   const d = $('wd-paid').value;
-  workerDetailSave((rec) => { rec.paidUpToDate = d || null; },
+  workerDetailSave((rec) => { rec.paidUpToDate = d || null; if (d) rec.entries.forEach(e => { if (e.date <= d) e.paidExclude = false; }); },
     'chore: paid status for worker' + (d ? ' up to ' + d : ' reset'),
     d ? 'Paid up to ' + fmtDate(d) + ' saved.' : 'Paid-up-to date cleared; range marks are unchanged.');
 });
@@ -2524,6 +2667,7 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
 });
 $('f-date').addEventListener('change', recalcHours);
 $('f-tour').addEventListener('change', recalcHours);
+$('f-custom-actual').addEventListener('input', recalcHours);
 $('f-add').addEventListener('click', addEntry);
 $('i-from').addEventListener('change', renderIncome);
 $('i-to').addEventListener('change', renderIncome);
@@ -2535,7 +2679,7 @@ $('i-mark-paid').addEventListener('click', () => {
   const open = inRange.filter(e => !entryIsPaid(e, state));
   if (!open.length) { toast(inRange.length ? 'All entries in this range are already paid.' : 'No entries in this range.'); return; }
   if (!confirm(`Mark work records from ${fmtDate(from)} to ${fmtDate(to)} as paid?\n\n${open.length} open ${open.length === 1 ? 'entry' : 'entries'} will be marked paid. Records outside this range will not be changed.`)) return;
-  open.forEach(e => { e.paid = true; });
+  open.forEach(e => { e.paid = true; e.paidExclude = false; });
   save(); renderLog(); updatePaidPill(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
   toast(`${open.length} ${open.length === 1 ? 'entry' : 'entries'} marked paid.`);
