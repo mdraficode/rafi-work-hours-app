@@ -40,7 +40,7 @@
   .tab:hover{color:var(--accent);background:var(--accent-soft)}
   .tab.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
   .card{background:linear-gradient(165deg, var(--card-top), var(--card-bot));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;margin-bottom:16px}
-  .card h2{margin:0 0 4px;font-size:17px}
+  .card h2{margin:0 0 10px;font-size:17px}
   .hint{color:var(--muted);font-size:13px;margin:8px 0 14px}
   .hidden{display:none!important}
   .field{display:flex;flex-direction:column;gap:6px}
@@ -79,10 +79,6 @@
   .badge{margin-top:14px;padding:10px 14px;border-radius:12px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .badge.double{background:var(--dbl-bg);border:1px solid var(--dbl-line);color:var(--dbl)}
   .badge.normal{background:#eef5fb;border:1px solid #d8e7f3;color:#35566e}
-  details.holidayref{margin-top:14px;font-size:13px;color:var(--muted)}
-  details.holidayref summary{cursor:pointer;font-weight:600;color:var(--accent)}
-  details.holidayref ul{margin:8px 0 2px;padding-left:20px}
-  details.holidayref li{margin-bottom:3px}
   .log-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .log-summary{font-size:14px;color:var(--muted)}
   .log-summary b{color:var(--ink)}
@@ -209,12 +205,35 @@
   :root[data-theme="dark"] .mini.danger:hover{background:#281517;border-color:#472426}
   :root[data-theme="dark"] .wd-del{background:#1c1113;border-color:#472426}
   :root[data-theme="dark"] .pill,
-  :root[data-theme="dark"] .theme-btn{background:#0a1016}
-  :root[data-theme="dark"] .theme-btn:hover{background:#101d29}
+  :root[data-theme="dark"] .theme-btn,
+  :root[data-theme="dark"] .info-btn{background:#0a1016}
+  :root[data-theme="dark"] .theme-btn:hover,
+  :root[data-theme="dark"] .info-btn:hover{background:#101d29}
   :root[data-theme="dark"] .empty{background:transparent}
   /* --- login gate --- */
   .gate{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px}
   .gate-card{max-width:540px;width:100%}
+  .gate-brand-txt{flex:1;min-width:0}
+  .gate-title{font-size:22px}
+  .info-btn{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);
+    font:700 17px/1 Georgia,'Times New Roman',serif;font-style:italic;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+  .info-btn:hover{background:var(--accent-soft)}
+  .head-right .info-btn{width:42px;height:42px;box-shadow:var(--shadow)}
+  .gate-info-top,.info-head{display:flex;align-items:center;gap:12px}
+  .gate-info-top{margin-bottom:4px}
+  .gate-info-top h2,.info-head h2{margin:0;font-size:18px}
+  .gate-info-back,.info-head .ghost{flex:none}
+  .info-section{margin-top:16px}
+  .info-section h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin:0 0 5px}
+  .info-section p{margin:0 0 8px;font-size:13.5px;line-height:1.55;color:var(--ink)}
+  .info-section ul{margin:6px 0 8px;padding-left:20px;font-size:13.5px;line-height:1.55;color:var(--ink)}
+  .info-section li{margin-bottom:3px}
+  .info-dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:0;width:min(620px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:hidden;box-shadow:0 20px 70px rgba(0,0,0,.35)}
+  .info-dialog[open]{display:flex;flex-direction:column}
+  .info-dialog::backdrop{background:rgba(5,16,25,.62)}
+  .info-head{flex:none;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .info-body{overflow:auto;overscroll-behavior:contain;padding:8px 20px 22px}
+  .info-body .info-section:first-child{margin-top:8px}
   .gate-tabs{margin-bottom:18px}
   .gate-tabs .tab{flex:1}
   .hint.err{color:var(--danger);font-weight:600}
@@ -270,8 +289,8 @@
     body{min-height:100dvh;background:linear-gradient(180deg,#e8f4fb 0,#f2f7fa 330px,#edf4f8 100%);font-size:15px;-webkit-tap-highlight-color:transparent}
     :root[data-theme="dark"] body{background:linear-gradient(180deg,#0d1e2b 0,#08121b 330px,#060d13 100%)}
     .wrap{padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(112px + env(safe-area-inset-bottom,0px));max-width:760px}
-    .wrap > header{gap:14px;margin-bottom:18px;align-items:flex-start}
-    .wrap > header .brand{gap:11px;min-width:0;width:100%}
+    .wrap > header{gap:14px;margin-bottom:18px;align-items:flex-start;position:relative}
+    .wrap > header .brand{gap:11px;min-width:0;width:100%;padding-right:50px}
     .wrap > header .brand > div:last-child{min-width:0}
     .wrap > header .logo{width:46px;height:46px;flex:none;border-radius:16px;box-shadow:0 8px 18px rgba(14,107,168,.2)}
     .wrap > header h1{font-size:19px;letter-spacing:-.35px;line-height:1.2;overflow-wrap:anywhere}
@@ -292,7 +311,6 @@
     #f-add{width:100%;min-height:52px;border-radius:15px;font-size:15px}
     button.primary,button.ghost,button.danger:not(.mini){min-height:44px;border-radius:13px}
     .badge{padding:13px;border-radius:14px;font-size:13px;line-height:1.4}
-    details.holidayref{padding:12px 2px 0}
     .entry{gap:10px;padding:15px;border-radius:17px;background:var(--card);box-shadow:0 4px 14px rgba(18,42,58,.04)}
     .entry.paid{opacity:1;background:var(--paid-bg)}
     :root[data-theme="dark"] .entry.paid{background:#0d2018}
@@ -316,6 +334,14 @@
     .entry-dialog .dialog-actions button{flex:1}
     .gate{min-height:100dvh;padding:calc(30px + env(safe-area-inset-top,0px)) 16px 32px;align-items:flex-start}
     .gate-card{border-radius:24px;padding:22px 18px}
+    .gate .info-btn{width:42px;height:42px;font-size:18px}
+    .head-right .info-btn{position:absolute;top:0;right:0;width:38px;height:38px;box-shadow:none;font-size:16px}
+    .gate-brand-txt .gate-title{font-size:19px;letter-spacing:-.3px}
+    .info-section p,.info-section ul{font-size:14px}
+    .info-section{margin-top:18px}
+    .info-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:22px}
+    .info-head{padding:14px 16px}
+    .info-body{padding:6px 16px 20px}
     .gate-tabs{gap:3px;padding:4px}
     .gate-tabs .tab{min-width:0;white-space:normal;font-size:12px;padding:10px 5px;line-height:1.2}
     .get-app{border-radius:18px}
@@ -346,17 +372,17 @@
   <!-- ============ LOGIN GATE ============ -->
   <div id="gate" class="gate hidden">
     <div class="card gate-card">
+     <div id="gate-main">
       <div class="brand" style="margin-bottom:16px">
         <div class="logo">❄</div>
-        <div>
-          <h1 style="font-size:22px">Work Hour Records</h1>
+        <div class="gate-brand-txt">
+          <h1 class="gate-title">Work Hour Records</h1>
           <p class="sub">Log in to your work records</p>
         </div>
+        <button id="gate-info-btn" class="info-btn" type="button" aria-label="Help and info" aria-expanded="false" aria-controls="gate-info" title="Help &amp; info">i</button>
       </div>
       <div id="gate-token" class="hidden">
-        <h2 style="font-size:15px">Step 1 · Connect to the shared record (once per device)</h2>
-        <p class="hint">Every worker's log is kept safely in the cloud, in one shared private record — <b>nothing is ever lost</b>.
-          Paste an <b>app key</b> with access to the private shared-record repository. It is saved on this device until it is replaced or removed; you may need a new key if it expires or is revoked.</p>
+        <h2 style="font-size:15px">Connect to the shared record</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <input id="gate-key" type="password" placeholder="Paste the app key (ghp_…)" style="flex:1;min-width:200px" autocomplete="off" spellcheck="false">
           <button id="gate-key-connect" class="primary" type="button">Connect</button>
@@ -394,13 +420,38 @@
           </div>
         </div>
         <div id="gpane-newworker" class="hidden">
-          <p class="hint" style="margin-top:0">Create your own account. Next time, log in with the same name and password — you will see your own work history.</p>
           <div class="field"><label for="gn-name">Worker name</label><input id="gn-name" type="text" placeholder="Your full name" autocomplete="off"></div>
           <div class="field"><label for="gn-pass">Password</label><input id="gn-pass" type="password" placeholder="At least 4 characters"></div>
           <button id="gn-submit" class="primary" type="button" style="width:100%">Create account &amp; log in</button>
         </div>
         <div id="gpane-admin" class="hidden"></div>
         <p id="gate-err" class="hint err" style="margin-top:12px;min-height:1.2em"></p>
+      </div>
+     </div>
+      <div id="gate-info" class="gate-info hidden" role="region" aria-labelledby="gate-info-title">
+        <div class="gate-info-top">
+          <button id="gate-info-back" class="ghost gate-info-back" type="button">← Back</button>
+          <h2 id="gate-info-title">Help &amp; info</h2>
+        </div>
+        <div class="info-section">
+          <h3>Shared record &amp; app key</h3>
+          <p>Every worker's log is kept safely in the cloud, in one shared private record — <b>nothing is ever lost</b>.</p>
+          <p>The <b>app key</b> gives this device access to the private shared-record repository. Paste it once per device: it is saved on this device until it is replaced or removed. You may need a new key if it expires or is revoked — use <b>Change app key</b> on the login page to replace it.</p>
+        </div>
+        <div class="info-section">
+          <h3>Worker login</h3>
+          <p>Log in with your worker name and password to open your own work record.</p>
+          <p>New here? Create your own account on the <b>New Worker</b> tab. Next time, log in with the same name and password — you will see your own work history.</p>
+        </div>
+        <div class="info-section">
+          <h3>Admin</h3>
+          <p>Log in with the admin password — no name needed.</p>
+        </div>
+        <div class="info-section">
+          <h3>Forgot password</h3>
+          <p>A 6-digit reset code will be emailed to the developer. <b>Ask the developer for the code</b> to reset your password. The code is valid for 12 hours.</p>
+          <p>For a worker account, fill in your worker name on the login page first, then send the code.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -419,6 +470,7 @@
       <div id="cloud-pill" class="pill cloud">🔌 Connect to GitHub</div>
       <button id="logout-btn" class="ghost" type="button" title="Log out">↩ Log out</button>
       <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark/light theme" title="Switch to dark theme">🌙</button>
+      <button id="info-btn" class="info-btn" type="button" aria-label="Help and info" title="Help &amp; info" aria-haspopup="dialog">i</button>
     </div>
   </header>
 
@@ -434,9 +486,6 @@
   <!-- ============ NEW ENTRY ============ -->
   <section id="tab-new" class="card">
     <h2>Log a working day</h2>
-    <p class="hint">Sequence: <b>Date → Tour package → Work hours</b>. Work hours are pre-filled with the package default —
-      Sundays and Finnish public holidays are doubled automatically <b>❄</b> — but every field stays editable.
-      The hours field stores <b>payable hours</b>, not necessarily actual time worked. On a double day, if you change it, enter twice the actual hours (for example, 4 hours worked → 8 payable hours).</p>
     <div class="form">
       <div class="field"><label for="f-date">1 · Date</label><select id="f-date"></select></div>
       <div class="field"><label for="f-tour">2 · Tour package</label><select id="f-tour"></select></div>
@@ -449,22 +498,7 @@
       <div class="field"><label for="f-custom-name">Custom package name</label><input id="f-custom-name" type="text" maxlength="120" placeholder="Enter a name"></div>
       <div class="field"><label for="f-custom-actual">Actual hours worked</label><input id="f-custom-actual" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5"></div>
     </div>
-    <p id="f-custom-hint" class="hint hidden">Enter actual hours above. Payable hours are calculated for the selected date and can be adjusted. Custom entries use your normal hourly rate.</p>
     <div id="day-badge" class="badge normal"></div>
-    <details class="holidayref">
-      <summary>Which days count as double (❄)?</summary>
-      <ul>
-        <li>All <b>Sundays</b></li>
-        <li>New Year's Day (1.1) · Epiphany (6.1)</li>
-        <li>Good Friday · Easter Sunday · Easter Monday · Ascension Day · Pentecost (moveable)</li>
-        <li>May Day (1.5)</li>
-        <li>Midsummer's Eve (Friday) &amp; Midsummer's Day (Saturday) — midsummer 2026: 19.–20.6</li>
-        <li>All Saints' Day (Saturday between 31.10 and 6.11) — 2026: 31.10</li>
-        <li>Independence Day (6.12)</li>
-        <li>Christmas Eve (24.12) · Christmas Day (25.12) · Second Day of Christmas (26.12)</li>
-      </ul>
-      <p style="margin:8px 0 0">Moveable dates are calculated automatically for any year. Midsummer's Eve and Christmas Eve are also doubled here as an app policy; entitlement to premiums on those eves depends on your agreement. Saved entries retain their original payable hours, even if the holiday list changes.</p>
-    </details>
   </section>
 
   <!-- ============ WORK LOG ============ -->
@@ -474,11 +508,9 @@
       <div id="log-summary" class="log-summary"></div>
       <button id="reset-paid" class="ghost">↺ Reset paid status</button>
     </div>
-    <p class="hint">Tap an entry to edit it. Paid entries are shown in grey. Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
     <div id="log-list"></div>
-    <dialog id="entry-dialog" class="entry-dialog" aria-labelledby="edit-title" aria-describedby="edit-explain">
+    <dialog id="entry-dialog" class="entry-dialog" aria-labelledby="edit-title">
       <h2 id="edit-title">Edit work entry</h2>
-      <p id="edit-explain" class="hint">Hours below are final payable hours, including any double-day multiplier. Changing the date or package does not recalculate them; check and adjust them yourself.</p>
       <div class="field"><label for="edit-date">Date</label><input id="edit-date" type="date" required></div>
       <div class="field"><label for="edit-tour">Package</label><select id="edit-tour"></select></div>
       <div id="edit-custom-field" class="field hidden"><label for="edit-custom-name">Custom package name</label><input id="edit-custom-name" type="text" maxlength="120"></div>
@@ -494,7 +526,6 @@
   <!-- ============ TOTAL INCOME ============ -->
   <section id="tab-income" class="card hidden">
     <h2>Total income</h2>
-    <p class="hint">Pick a date range to see the saved payable hours and estimated income. Double-day hours are already included at twice the default; they are not multiplied again here. Saved hours do not change when holiday rules change.</p>
     <div class="range">
       <div class="field"><label for="i-from">From</label><select id="i-from"></select></div>
       <span class="dash">–</span>
@@ -524,8 +555,6 @@
   <!-- ============ REPORTS ============ -->
   <section id="tab-report" class="card hidden">
     <h2>Generate report</h2>
-    <p class="hint">Pick a date range and generate a structured document of everything logged in that period:
-      overview, monthly summary, day-by-day details and a per-tour breakdown. Print it to PDF or download it as HTML / CSV.</p>
     <div class="range">
       <div class="field"><label for="r-from">From</label><select id="r-from"></select></div>
       <span class="dash">–</span>
@@ -594,7 +623,6 @@
     <h2 style="margin-top:28px">Settings</h2>
     <div class="settings-block">
       <h3 style="font-size:14px;margin-bottom:6px">Tour packages</h3>
-      <p class="hint">Default hours per package — the New entry form fills them in automatically. Renaming a package updates its name in linked work logs and reports; saved hours and pay are unchanged. The <b>fixed \u20ac/h</b> field is optional for each package: set it and the package is always paid at that rate, whatever the worker's own hourly rate is (leave it empty to pay the worker's normal rate). Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
       <div id="pkg-list"></div>
       <div class="pkg-add">
         <input id="p-name" type="text" maxlength="60" placeholder="New package name">
@@ -604,7 +632,6 @@
     </div>
     <div class="settings-block" style="margin-top:16px">
       <h3 style="font-size:14px;margin-bottom:6px">Change password</h3>
-      <p class="hint">The change is authorized only if the previous password is correct.</p>
       <div class="field"><label for="sp-prev">Previous password</label><input id="sp-prev" type="password"></div>
       <div class="field"><label for="sp-new">New password</label><input id="sp-new" type="password"></div>
       <div class="field"><label for="sp-confirm">Confirm new password</label><input id="sp-confirm" type="password"></div>
@@ -613,7 +640,6 @@
     </div>
     <div class="settings-block" style="margin-top:16px">
       <h3 style="font-size:14px;margin-bottom:6px">Forgot password</h3>
-      <p class="hint">A 6-digit reset code will be emailed to the developer. <b>Ask the developer for the code</b> to reset your password. Enter the code, then set a new password.</p>
       <div id="af-step1">
         <button id="af-send" class="ghost" type="button">Send the password reset code to developer's email</button>
       </div>
@@ -633,8 +659,6 @@
   <!-- ============ PACKAGES ============ -->
   <section id="tab-backup" class="card hidden">
     <h2>Backup &amp; app key</h2>
-    <p class="hint">Every change is automatically saved to the shared private record — and only removed when deleted here in the app.
-      This tab lets this device reconnect to the record and export/import your own data as an extra manual backup.</p>
     <h3 style="font-size:14px;margin-bottom:4px">App key (shared record)</h3>
     <p class="hint">This device is: <span id="gh-status" class="hint" style="font-weight:400">○ not connected</span></p>
     <div class="gh-connect" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -644,7 +668,6 @@
     </div>
     <p id="gh-msg" class="hint" style="margin-top:8px"></p>
     <h3 style="font-size:14px;margin-top:20px;margin-bottom:4px">Manual backup (my data)</h3>
-    <p class="hint">Export/import your own work log as an extra manual backup — useful for moving data between devices.</p>
     <div class="backup">
       <button id="b-export" class="ghost">⬇ Export my data (JSON)</button>
       <button id="b-import" class="ghost">⬆ Import my data (JSON)</button>
@@ -658,7 +681,6 @@
 
     <div class="settings-block">
       <h3 style="font-size:14px;margin-bottom:6px">Change password</h3>
-      <p class="hint">Know your current password? Change it here straight away — no code needed.</p>
       <div class="field"><label for="wp-cur">Current password</label><input id="wp-cur" type="password" autocomplete="current-password"></div>
       <div class="field"><label for="wp-new">New password</label><input id="wp-new" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="wp-confirm">Confirm new password</label><input id="wp-confirm" type="password" autocomplete="new-password"></div>
@@ -668,7 +690,6 @@
 
     <div class="settings-block" style="margin-top:16px">
       <h3 style="font-size:14px;margin-bottom:6px">Forgot password</h3>
-      <p class="hint">Forgot it? A 6-digit reset code will be emailed to the developer. <b>Ask the developer for the code</b> to reset your password. The request uses your account name: <b id="wp-who"></b>.</p>
       <div id="wpf-step1">
         <button id="wpf-send" class="ghost" type="button">Send the password reset code to developer's email</button>
       </div>
@@ -684,6 +705,64 @@
       <p id="wpf-msg" class="hint" style="min-height:1.2em;margin-top:10px"></p>
     </div>
   </section>
+
+  <!-- ============ HELP & INFO (all instructions in one place) ============ -->
+  <dialog id="info-dialog" class="info-dialog" aria-labelledby="info-title">
+    <div class="info-head">
+      <button id="info-close" class="ghost" type="button">← Back</button>
+      <h2 id="info-title">Help &amp; info</h2>
+    </div>
+    <div class="info-body">
+      <div class="info-section">
+        <h3>Logging a new entry</h3>
+        <p>Sequence: <b>Date → Tour package → Work hours</b>. Work hours are pre-filled with the package default — Sundays and Finnish public holidays are doubled automatically <b>❄</b> — but every field stays editable.</p>
+        <p>The hours field stores <b>payable hours</b>, not necessarily actual time worked. On a double day, if you change it, enter twice the actual hours (for example, 4 hours worked → 8 payable hours).</p>
+        <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then type the package name and the actual hours worked. Payable hours are calculated for the selected date and can be adjusted before saving. Custom entries use your normal hourly rate and do not create a shared package.</p>
+      </div>
+      <div class="info-section">
+        <h3>Which days count as double (❄)?</h3>
+        <ul>
+          <li>All <b>Sundays</b></li>
+          <li>New Year's Day (1.1) · Epiphany (6.1)</li>
+          <li>Good Friday · Easter Sunday · Easter Monday · Ascension Day · Pentecost (moveable)</li>
+          <li>May Day (1.5)</li>
+          <li>Midsummer's Eve (Friday) &amp; Midsummer's Day (Saturday) — midsummer 2026: 19.–20.6</li>
+          <li>All Saints' Day (Saturday between 31.10 and 6.11) — 2026: 31.10</li>
+          <li>Independence Day (6.12)</li>
+          <li>Christmas Eve (24.12) · Christmas Day (25.12) · Second Day of Christmas (26.12)</li>
+        </ul>
+        <p>Moveable dates are calculated automatically for any year. Midsummer's Eve and Christmas Eve are also doubled here as an app policy; entitlement to premiums on those eves depends on your agreement. Saved entries retain their original payable hours, even if the holiday list changes.</p>
+      </div>
+      <div class="info-section">
+        <h3>Work log &amp; editing</h3>
+        <p>Tap an entry in the work log to edit it. Paid entries are shown in grey. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
+        <p>Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date.</p>
+        <p>In the edit dialog, hours are the final <b>payable hours</b>, including any double-day multiplier. Changing the date or package does not recalculate them; check and adjust them yourself. Editing an entry that is already paid asks for confirmation first.</p>
+      </div>
+      <div class="info-section">
+        <h3>Total income</h3>
+        <p>Pick a date range to see the saved payable hours and estimated income. Double-day hours are already included at twice the default; they are not multiplied again here. Saved hours do not change when holiday rules change.</p>
+      </div>
+      <div class="info-section">
+        <h3>Reports</h3>
+        <p>Pick a date range and generate a structured document of everything logged in that period: overview, monthly summary, day-by-day details and a per-tour breakdown. Print it to PDF or download it as HTML / CSV / Excel.</p>
+      </div>
+      <div class="info-section">
+        <h3>Backup &amp; app key</h3>
+        <p>Every change is automatically saved to the shared private record — and only removed when deleted here in the app. The <b>Backup</b> tab lets this device reconnect to the record (paste a new app key if the saved one has expired or been revoked), and lets you export/import your own work log as an extra manual backup — useful for moving data between devices.</p>
+      </div>
+      <div class="info-section">
+        <h3>Password</h3>
+        <p>Know your current password? Change it in the <b>Password</b> tab straight away — no code needed.</p>
+        <p>Forgot it? A 6-digit reset code will be emailed to the developer. <b>Ask the developer for the code</b> to reset your password. The request uses your account name, and the code is valid for 12 hours.</p>
+      </div>
+      <div class="info-section">
+        <h3>Admin panel</h3>
+        <p><b>Tour packages:</b> default hours per package — the New entry form fills them in automatically. Renaming a package updates its name in linked work logs and reports; saved hours and pay are unchanged. The <b>fixed €/h</b> field is optional for each package: set it and the package is always paid at that rate, whatever the worker's own hourly rate is (leave it empty to pay the worker's normal rate). Drag the <b>⠿</b> grip up or down (mouse or touch) to reorder — that sequence is exactly what every worker sees in their package dropdown.</p>
+        <p><b>Admin password:</b> the change is authorized only if the previous password is correct. Forgot it? A 6-digit reset code will be emailed to the developer — ask the developer for the code, enter it, then set a new password.</p>
+      </div>
+    </div>
+  </dialog>
 
   <div class="get-app" id="get-app">
     <div class="get-app-txt">
@@ -939,7 +1018,6 @@ function recalcHours() {
   const key = $('f-date').value;
   const custom = $('f-tour').value === CUSTOM_TOUR;
   $('f-custom-fields').classList.toggle('hidden', !custom);
-  $('f-custom-hint').classList.toggle('hidden', !custom);
   const customHours = parseNum($('f-custom-actual').value);
   const base = custom ? (customHours > 0 ? customHours : 0) : (tour ? tour.hours : 0);
   const info = key ? doubleInfo(key) : { double: false, label: '' };
@@ -2075,10 +2153,26 @@ function disconnectAdminKey() {
 }
 
 /* ---------- login gate & sessions ---------- */
+function openGateInfo() {
+  const main = $('gate-main'), info = $('gate-info');
+  if (!main || !info) return;
+  main.classList.add('hidden');
+  info.classList.remove('hidden');
+  const b = $('gate-info-btn'); if (b) b.setAttribute('aria-expanded', 'true');
+  const back = $('gate-info-back'); if (back && back.focus) back.focus();
+}
+function closeGateInfo() {
+  const main = $('gate-main'), info = $('gate-info');
+  if (!main || !info || info.classList.contains('hidden')) return;
+  info.classList.add('hidden');
+  main.classList.remove('hidden');
+  const b = $('gate-info-btn'); if (b) b.setAttribute('aria-expanded', 'false');
+}
 function showGate(mode) {
   const gate = $('gate'), app = $('app');
   gate.classList.remove('hidden');
   app.classList.add('hidden');
+  closeGateInfo();
   $('gate-token').classList.toggle('hidden', mode !== 'token');
   $('gate-login').classList.toggle('hidden', mode !== 'login');
   if (mode === 'login') renderAdminPane();
@@ -2107,8 +2201,6 @@ async function enterApp(user, freshFile) {
   $('app').classList.remove('hidden');
   $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
   $('f-date').value = keyOf(new Date());
-  const wpWho = $('wp-who');
-  if (wpWho) wpWho.textContent = user.name;
   resetForgotSteps('wpf', 1);
   const wpfMsg = $('wpf-msg'), wpMsg = $('wp-msg');
   if (wpfMsg) wpfMsg.textContent = '';
@@ -2217,8 +2309,7 @@ async function doWorkerSignup() {
 function renderAdminPane() {
   const pane = $('gpane-admin');
   if (!pane) return;
-  pane.innerHTML = '<p class="hint" style="margin-top:0">Log in with the admin password — no name needed.</p>' +
-    '<div class="field"><label for="ga-pass">Admin password</label><input id="ga-pass" type="password"></div>' +
+  pane.innerHTML = '<div class="field"><label for="ga-pass">Admin password</label><input id="ga-pass" type="password"></div>' +
     '<button id="ga-login" class="primary" type="button" style="width:100%">Log in as admin</button>' +
     '<button id="ga-forgot" class="ghost" type="button" style="width:100%;margin-top:8px">Forgot admin password?</button>' +
     '<div id="ga-fa" class="hidden" style="margin-top:10px;padding-top:12px;border-top:1px dashed var(--line)">' +
@@ -2576,6 +2667,25 @@ function workerDetailSave(mutate, message, afterMsg) {
     .catch(() => setCloudStatus('warn'));
 }
 
+/* ---------- help & info page (all instructions in one place) ---------- */
+function openInfo() {
+  const d = $('info-dialog');
+  if (!d) return;
+  if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); }
+  else { d.setAttribute('open', ''); d.classList.remove('hidden'); }
+  const body = d.querySelector('.info-body');
+  if (body) body.scrollTop = 0;
+}
+function closeInfo() {
+  const d = $('info-dialog');
+  if (!d) return;
+  if (typeof d.close === 'function') { if (d.open) d.close(); }
+  else { d.removeAttribute('open'); d.classList.add('hidden'); }
+}
+$('info-btn').addEventListener('click', openInfo);
+$('info-close').addEventListener('click', closeInfo);
+$('info-dialog').addEventListener('click', (ev) => { if (ev.target === $('info-dialog')) closeInfo(); });
+
 /* ---------- events: login gate ---------- */
 $('gate-change-key').addEventListener('click', () => {
   $('gate-key-msg').textContent = '';
@@ -2584,6 +2694,13 @@ $('gate-change-key').addEventListener('click', () => {
   $('gate-key').focus();
 });
 $('gate-key-back').addEventListener('click', () => { $('gate-key').value = ''; showGate('login'); });
+$('gate-info-btn').addEventListener('click', openGateInfo);
+$('gate-info-back').addEventListener('click', closeGateInfo);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  const info = $('gate-info');
+  if (info && !info.classList.contains('hidden')) closeGateInfo();
+});
 $('gate-key-connect').addEventListener('click', connectGateKey);
 $('gate-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectGateKey(); });
 document.querySelectorAll('[data-gtab]').forEach(b => b.addEventListener('click', () => {
