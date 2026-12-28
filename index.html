@@ -356,15 +356,16 @@
       <div id="gate-token" class="hidden">
         <h2 style="font-size:15px">Step 1 · Connect to the shared record (once per device)</h2>
         <p class="hint">Every worker's log is kept safely in the cloud, in one shared private record — <b>nothing is ever lost</b>.
-          This new device just needs the <b>app key</b> (the admin has it) pasted once below. It is then saved in this browser on
-          this device, and you will never be asked for it again here.</p>
+          Paste an <b>app key</b> with access to the private shared-record repository. It is saved on this device until it is replaced or removed; you may need a new key if it expires or is revoked.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <input id="gate-key" type="password" placeholder="Paste the app key (ghp_…)" style="flex:1;min-width:200px" autocomplete="off" spellcheck="false">
           <button id="gate-key-connect" class="primary" type="button">Connect</button>
+          <button id="gate-key-back" class="ghost hidden" type="button">Back to login</button>
         </div>
         <p id="gate-key-msg" class="hint" style="margin-top:8px"></p>
       </div>
       <div id="gate-login" class="hidden">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button id="gate-change-key" class="ghost" type="button">🔑 Change app key</button></div>
         <nav class="tabs gate-tabs" role="tablist" aria-label="Login">
           <button class="tab active" data-gtab="login" role="tab">Worker Login</button>
           <button class="tab" data-gtab="newworker" role="tab">New Worker</button>
@@ -2249,6 +2250,7 @@ async function connectGateKey() {
   const t = $('gate-key').value.trim();
   const msg = $('gate-key-msg');
   if (!t) { msg.textContent = 'Paste the app key first.'; return; }
+  const previousKey = ghToken();
   try { localStorage.setItem(GH_TOKEN_KEY, t); } catch (e) {}
   $('gate-key').value = '';
   if (typeof fetch === 'undefined') { msg.textContent = 'App key saved in this browser.'; showGate('login'); return; }
@@ -2261,7 +2263,7 @@ async function connectGateKey() {
     showGate('login');
     gateErr('');
   } catch (e) {
-    try { localStorage.removeItem(GH_TOKEN_KEY); } catch (e2) {}
+    try { if (previousKey) localStorage.setItem(GH_TOKEN_KEY, previousKey); else localStorage.removeItem(GH_TOKEN_KEY); } catch (e2) {}
     msg.textContent = '⚠ ' + e.message;
   }
 }
@@ -2283,7 +2285,7 @@ async function boot() {
     showGate('login');
   } catch (e) {
     showGate('login');
-    gateErr('Could not reach the shared record: ' + e.message + ' — check the app key and your connection, then try again.');
+    gateErr('Could not reach the shared record: ' + e.message + ' — use Change app key above if your saved key has expired or been revoked.');
   }
 }
 
@@ -2575,6 +2577,13 @@ function workerDetailSave(mutate, message, afterMsg) {
 }
 
 /* ---------- events: login gate ---------- */
+$('gate-change-key').addEventListener('click', () => {
+  $('gate-key-msg').textContent = '';
+  $('gate-key-back').classList.toggle('hidden', !ghToken());
+  showGate('token');
+  $('gate-key').focus();
+});
+$('gate-key-back').addEventListener('click', () => { $('gate-key').value = ''; showGate('login'); });
 $('gate-key-connect').addEventListener('click', connectGateKey);
 $('gate-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectGateKey(); });
 document.querySelectorAll('[data-gtab]').forEach(b => b.addEventListener('click', () => {
