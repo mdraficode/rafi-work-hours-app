@@ -365,7 +365,6 @@
         <p id="gate-key-msg" class="hint" style="margin-top:8px"></p>
       </div>
       <div id="gate-login" class="hidden">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button id="gate-change-key" class="ghost" type="button">🔑 Change app key</button></div>
         <nav class="tabs gate-tabs" role="tablist" aria-label="Login">
           <button class="tab active" data-gtab="login" role="tab">Worker Login</button>
           <button class="tab" data-gtab="newworker" role="tab">New Worker</button>
@@ -375,6 +374,7 @@
           <div class="field"><label for="gl-name">Worker name</label><input id="gl-name" type="text" autocomplete="off"></div>
           <div class="field"><label for="gl-pass">Password</label><input id="gl-pass" type="password"></div>
           <button id="gl-submit" class="primary" type="button" style="width:100%">Log in</button>
+          <button id="gate-change-key" class="ghost" type="button" style="width:100%;margin-top:8px">🔑 Change app key</button>
           <button id="gl-forgot" class="ghost hidden" type="button" style="width:100%;margin-top:8px">Forgot password?</button>
           <div id="gl-fa" class="hidden" style="margin-top:10px;padding-top:12px;border-top:1px dashed var(--line)">
             <div id="glf-step1">
@@ -2285,7 +2285,7 @@ async function boot() {
     showGate('login');
   } catch (e) {
     showGate('login');
-    gateErr('Could not reach the shared record: ' + e.message + ' — use Change app key above if your saved key has expired or been revoked.');
+    gateErr('Could not reach the shared record: ' + e.message + ' — use Change app key below the Log in button if your saved key has expired or been revoked.');
   }
 }
 
