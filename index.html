@@ -402,6 +402,7 @@
         </div>
         <button id="gate-info-btn" class="info-btn" type="button" aria-label="Help and info" aria-expanded="false" aria-controls="gate-info" title="Help &amp; info">i</button>
       </div>
+      <p id="gate-startup" class="hint hidden" role="status">Checking the shared record…</p>
       <div id="gate-token" class="hidden">
         <h2 style="font-size:15px">Connect to the shared record</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -2037,7 +2038,7 @@ function normalizeFile(f) {
 async function fetchCloud() {
   const res = await ghFetch('contents/' + GH_FILE, { method: 'GET', cache: 'no-store' });
   if (res.status === 404) return { sha: null, file: null };
-  if (!res.ok) throw new Error('read failed (HTTP ' + res.status + ')');
+  if (!res.ok) { const err = new Error('read failed (HTTP ' + res.status + ')'); err.status = res.status; throw err; }
   const f = await res.json();
   let data;
   try { data = JSON.parse(fromB64(f.content)); } catch (e) { throw new Error('the shared record file is corrupted'); }
@@ -2194,6 +2195,7 @@ function showGate(mode) {
   gate.classList.remove('hidden');
   app.classList.add('hidden');
   closeGateInfo();
+  $('gate-startup').classList.toggle('hidden', mode !== 'checking');
   $('gate-token').classList.toggle('hidden', mode !== 'token');
   $('gate-login').classList.toggle('hidden', mode !== 'login');
   if (mode === 'login') renderAdminPane();
@@ -2381,10 +2383,17 @@ async function connectGateKey() {
 }
 async function boot() {
   if (!ghToken()) { showGate('token'); return; }
-  showGate('login');
-  if (typeof fetch === 'undefined') { gateErr('This browser has no network access.'); return; }
+  // Do not flash the login page before we know whether this device's key is valid.
+  showGate('checking');
+  if (typeof fetch === 'undefined') { showGate('login'); gateErr('This browser has no network access.'); return; }
   try {
     const { file } = await fetchCloud();
+    if (!file) {
+      // GitHub also returns 404 when a key cannot access a private repository.
+      // Distinguish that from a genuinely absent records file before continuing.
+      const access = await ghFetch('', { method: 'GET', cache: 'no-store' });
+      if (!access.ok) { const err = new Error('repository check failed (HTTP ' + access.status + ')'); err.status = access.status; throw err; }
+    }
     cloudLoaded = true;
     gData = file ? baseFile(file) : baseFile(null);
     let sessId = null;
@@ -2396,8 +2405,15 @@ async function boot() {
     }
     showGate('login');
   } catch (e) {
-    showGate('login');
-    gateErr('Could not reach the shared record: ' + e.message + ' — use Change app key below the Log in button if your saved key has expired or been revoked.');
+    if (e.status === 401 || e.status === 404) {
+      // Keep the old key and all local caches untouched; replace it only on success.
+      showGate('token');
+      $('gate-key-back').classList.add('hidden');
+      $('gate-key-msg').textContent = 'Your saved app key is no longer accepted or cannot access the shared record. Enter a valid app key to continue.';
+    } else {
+      showGate('login');
+      gateErr('Could not reach the shared record: ' + e.message + ' — check your connection and try again.');
+    }
   }
 }
 
