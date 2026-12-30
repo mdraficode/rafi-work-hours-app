@@ -575,6 +575,12 @@
       <p id="reopen-text" class="hint">Paid entries are locked. Mark it as open to edit it — it will then count as unpaid.</p>
       <div class="dialog-actions"><button id="reopen-cancel" class="ghost" type="button">Cancel</button><button id="reopen-confirm" class="primary" type="button">Mark as open</button></div>
     </dialog>
+    <dialog id="delete-entry-dialog" class="entry-dialog reopen-dialog" aria-labelledby="delete-entry-title" aria-describedby="delete-entry-text">
+      <h2 id="delete-entry-title">Delete work entry?</h2>
+      <div class="reopen-entry"><span id="delete-entry-date" class="reopen-date"></span><b id="delete-entry-tour"></b><span id="delete-entry-hours" class="reopen-hours"></span></div>
+      <p id="delete-entry-text" class="hint">This permanently deletes this entry from your work log.</p>
+      <div class="dialog-actions"><button id="delete-entry-cancel" class="ghost" type="button">Cancel</button><button id="delete-entry-confirm" class="danger" type="button">Delete entry</button></div>
+    </dialog>
   </section>
 
   <!-- ============ TOTAL INCOME ============ -->
@@ -845,7 +851,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-6</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-7</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1875,6 +1881,44 @@ function confirmReopenEntry(ev) {
   if (row) { row.classList.add('just-opened'); try { row.focus({ preventScroll: true }); } catch (e) {} }
   if (saved) toast('Marked as open — tap the entry to edit it.');
 }
+// Confirm a hard deletion inside the app. Keep the entry and pay details together,
+// and recheck that the entry has not changed or become Paid while the dialog is open.
+let deletingEntry = null;
+function closeDeleteEntryPrompt() {
+  const dialog = $('delete-entry-dialog');
+  if (dialog.open && typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+  deletingEntry = null;
+}
+function openDeleteEntryPrompt(entry) {
+  if (!entry || !myUser) return;
+  if (entryIsPaid(entry, state)) { openReopenPrompt(entry.id); return; }
+  closeNotePop();
+  deletingEntry = {id:entry.id, userId:myUser.id, snapshot:JSON.stringify(entry), metaSnapshot:JSON.stringify(payDraft[entry.id] || null), tourName:entryTourName(entry)};
+  $('delete-entry-date').textContent = fmtDateLong(entry.date);
+  $('delete-entry-tour').textContent = entryTourName(entry);
+  $('delete-entry-hours').textContent = fmtNum(entry.hours) + ' h';
+  const dialog = $('delete-entry-dialog');
+  if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
+  else dialog.setAttribute('open', '');
+  $('delete-entry-cancel').focus();
+}
+function confirmDeleteEntry(ev) {
+  if (reopenTapTooSoon(ev)) return;
+  const pending=deletingEntry;
+  if (!pending || !myUser || pending.userId!==myUser.id) { closeDeleteEntryPrompt(); return; }
+  const entry=state.entries.find(x=>x.id===pending.id);
+  if (!entry) { closeDeleteEntryPrompt(); renderLog(); toast('That entry is no longer in the work log.'); return; }
+  if (entryIsPaid(entry,state)) { closeDeleteEntryPrompt(); renderLog(); toast('This entry is now marked Paid. Mark it open before deleting.'); return; }
+  if (JSON.stringify(entry)!==pending.snapshot || JSON.stringify(payDraft[entry.id] || null)!==pending.metaSnapshot || entryTourName(entry)!==pending.tourName) {
+    closeDeleteEntryPrompt(); renderLog(); toast('This entry changed. Review it before deleting.'); return;
+  }
+  closeDeleteEntryPrompt();
+  state.entries=state.entries.filter(x=>x.id!==entry.id);
+  delete payDraft[entry.id];
+  save(); renderLog(); updatePaidPill(); renderIncome();
+  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+}
 // Editing operates on saved payable hours. It never silently re-doubles old records.
 let editingEntry = null;
 function closeEntryEditor() {
@@ -1968,6 +2012,14 @@ $('entry-dialog').addEventListener('cancel', () => { editingEntry = null; });
 $('reopen-cancel').addEventListener('click', ev => { if (!reopenTapTooSoon(ev)) closeReopenPrompt(); });
 $('reopen-confirm').addEventListener('click', confirmReopenEntry);
 $('reopen-dialog').addEventListener('cancel', () => { reopeningEntryId = null; });
+$('delete-entry-cancel').addEventListener('click', ev => { if (!reopenTapTooSoon(ev)) closeDeleteEntryPrompt(); });
+$('delete-entry-confirm').addEventListener('click', confirmDeleteEntry);
+$('delete-entry-dialog').addEventListener('cancel', () => { deletingEntry = null; });
+$('delete-entry-dialog').addEventListener('click', e => {
+  if (e.target !== e.currentTarget || reopenTapTooSoon(e)) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDeleteEntryPrompt();
+});
 $('reopen-dialog').addEventListener('click', e => {   // a tap outside the box cancels
   if (e.target !== e.currentTarget || reopenTapTooSoon(e)) return;
   const r = e.currentTarget.getBoundingClientRect();
@@ -1999,10 +2051,7 @@ function onLogClick(e) {
     if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
     toast(`Paid up to ${fmtDate(entry.date)} — all days up to it are now greyed out and locked.`);
   } else if (btn.dataset.act === 'del') {
-    if (!confirm(`Delete this entry?\n${fmtDateLong(entry.date)} — ${entryTourName(entry)}, ${fmtNum(entry.hours)} h`)) return;
-    state.entries = state.entries.filter(x => x.id !== entry.id);
-    delete payDraft[entry.id];
-    save(); renderLog(); updatePaidPill(); renderIncome();
+    openDeleteEntryPrompt(entry);
   }
 }
 function applyPreset(r, fromSel, toSel, after) {
@@ -3062,7 +3111,7 @@ function logout() {
   if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
   const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
   if (nm && !confirm('Log out of ' + nm + '?')) return;
-  closeEntryEditor(); closeReopenPrompt();
+  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
