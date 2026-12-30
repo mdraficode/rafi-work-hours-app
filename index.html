@@ -818,7 +818,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-1</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-2</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1623,7 +1623,7 @@ function renderLog() {
         ? `<span class="e-tag">❄ ${esc(info.label)}</span>`
         : '<span class="e-tag reg">regular</span>'}</div>
       <div class="e-tour">${esc(entryTourName(e))}</div>
-      <div class="e-hours">${fmtNum(e.hours)} payable h${payDraft[e.id] && entryRate(e,state.hourlyRate)!=null ? `<br><small>${fmtNum(payDraft[e.id].actualHours)} actual h · ×${fmtNum(payDraft[e.id].multiplier)}${payDraft[e.id].manualAdjustment ? ' · adjusted' : ''} · ${fmtNum(payDraft[e.id].rateSnapshot)} €/h saved</small>` : `<br><small>${payDraft[e.id] ? 'Pay details need review' : payUnavailable ? 'Pay details unavailable — review required' : 'Legacy: actual hours unknown; current-rate estimate'}</small>`}</div>
+      <div class="e-hours">${fmtNum(e.hours)} h</div>
       <div class="e-status"><span class="chip ${isPaid ? 'paid' : 'open'}">${isPaid ? 'Paid' : 'Open'}</span></div>
       <div class="e-actions">
         <button class="mini" type="button" data-act="edit" data-id="${esc(e.id)}">Edit</button>
@@ -3406,7 +3406,7 @@ function renderWorkerDetail(u, rec) {
     const dbl = doubleInfo(e.date).double;
     return '<div class="entry' + (paid ? ' paid' : '') + '" data-work-id="' + esc(e.id) + '" style="display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;padding:8px 34px 8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px">' +
       '<b>' + fmtDate(e.date) + '</b><span><span class="wd-tour-name">' + esc(entryTourName(e)) + '</span>' + (dbl ? ' <span class="hint">❄</span>' : '') + '</span>' +
-      '<b>' + fmtNum(e.hours) + ' payable h · ' + (metadata&&metadata[e.id]&&entryRate(e,rec.hourlyRate,metadata)!=null ? fmtNum(metadata[e.id].actualHours)+' actual h · ×'+fmtNum(metadata[e.id].multiplier)+' · saved rate' : metadata===null?'pay details unavailable':metadata[e.id]?'pay details need review':'legacy estimate; actual unknown') + ' · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
+      '<b>' + fmtNum(e.hours) + ' h · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
       '<button class="note-btn' + (e.note ? ' has' : '') + '" type="button" data-note="' + e.id + '" title="' + (e.note ? 'View note' : 'Add a note') + '">📝</button>' +
       '<div class="note-pop hidden" data-pop="' + e.id + '"></div></div>';
   }).join('');
