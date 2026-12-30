@@ -511,15 +511,13 @@
     <div class="form">
       <div class="field"><label for="f-date">1 · Date</label><select id="f-date"></select></div>
       <div class="field"><label for="f-tour">2 · Tour package</label><select id="f-tour"></select></div>
-      <div class="field" id="f-actual-field"><label for="f-actual">3 · Actual hours worked</label><input id="f-actual" type="number" min="0" step="any" inputmode="decimal"></div>
-      <div class="field"><label for="f-hours">4 · Payable hours (editable)</label>
-        <div class="hours-box"><input id="f-hours" type="number" min="0" step="0.5" inputmode="decimal"><span class="unit">h</span></div>
+      <div class="field"><label for="f-hours">3 · Hours worked</label>
+        <div class="hours-box"><input id="f-hours" type="number" min="0" step="any" inputmode="decimal"><span class="unit">h</span></div>
       </div>
       <div class="field"><label>&nbsp;</label><button id="f-add" class="primary">Add to log</button></div>
     </div>
     <div id="f-custom-fields" class="form hidden" style="margin-top:12px">
       <div class="field"><label for="f-custom-name">Custom package name</label><input id="f-custom-name" type="text" maxlength="120" placeholder="Enter a name"></div>
-      <div class="field"><label for="f-custom-actual">Actual hours worked</label><input id="f-custom-actual" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5"></div>
     </div>
     <div id="day-badge" class="badge normal"></div>
   </section>
@@ -760,9 +758,9 @@
     <div class="info-body">
       <div class="info-section">
         <h3>Logging a new entry</h3>
-        <p>Sequence: <b>Date → Tour package → Actual hours → Payable hours</b>. Actual hours start with the package default and can be corrected. Payable hours are calculated using the app’s existing day multiplier and can also be edited.</p>
+        <p>Sequence: <b>Date → Tour package → Hours worked</b>. The package default fills in automatically; edit it to match the time actually worked, including any extra time. Payable hours are calculated using the existing double-day rules. No separate overtime premium is added.</p>
         <p>New entries save actual hours, the day multiplier, any manual payable-hours adjustment and the applicable hourly rate separately. The saved rate does not change when rates are updated. Earlier entries retain their payable hours; their actual hours are unknown and their earnings use current-rate estimates.</p>
-        <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then type the package name and the actual hours worked. Payable hours are calculated for the selected date and can be adjusted before saving. Custom entries use your normal hourly rate and do not create a shared package.</p>
+        <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then enter the package name and hours worked. Payable hours are calculated for the selected date. Custom entries use your normal hourly rate and do not create a shared package.</p>
       </div>
       <div class="info-section">
         <h3>Which days count as double (❄)?</h3>
@@ -818,7 +816,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-2</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-3</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1551,42 +1549,37 @@ function fillTourSelect() {
     return `<option value="${esc(t.id)}">${esc(t.name)}${pr != null ? ' \u2014 ' + fmtNum(pr) + ' \u20ac/h' : ''}</option>`;
   }).join('') + '<option value="' + CUSTOM_TOUR + '">Custom</option>';
   for (const o of sel.options) if (o.value === prev) { sel.value = prev; break; }
-  const savedHours = $('f-hours').value;
   recalcHours();
-  if (prev && sel.value === prev && savedHours !== '') $('f-hours').value = savedHours;
 }
 function recalcHours() {
   const tour = gTours.find(t => t.id === $('f-tour').value);
   const key = $('f-date').value;
   const custom = $('f-tour').value === CUSTOM_TOUR;
   $('f-custom-fields').classList.toggle('hidden', !custom);
-  const customHours = parseNum($('f-custom-actual').value);
-  $('f-actual-field').classList.toggle('hidden', custom || !tour);
-  const actual = parseNum($('f-actual').value);
-  const base = custom ? (customHours > 0 ? customHours : 0) : (tour && actual > 0 ? actual : 0);
-  const info = key ? doubleInfo(key) : { double: false, label: '' };
-  const def = info.double ? base * 2 : base;
-  $('f-hours').value = def > 0 ? fmtNum(def) : '';
-  const badge = $('day-badge');
-  if (custom && !(base > 0)) {
-    badge.className = info.double ? 'badge double' : 'badge normal';
-    badge.textContent = info.double ? 'Double day: enter actual hours above to calculate payable hours.' : 'Enter actual hours above to calculate payable hours.';
-  } else if (!tour && !custom) {
-    badge.className = 'badge normal';
-    badge.innerHTML = 'Pick a date and a package — default hours fill in automatically (❄ Sundays &amp; Finnish holidays count double)';
-  } else if (info.double) {
-    badge.className = 'badge double';
-    badge.innerHTML = `❄ <b>${esc(info.label)}</b> — double day: ${fmtNum(base)} h × 2 = <b>${fmtNum(def)} h</b>`;
+  const entered=parseNum($('f-hours').value);
+  const actual=Number.isFinite(entered) ? Math.round(entered*100)/100 : 0;
+  const info=key ? doubleInfo(key) : {double:false,label:''};
+  const payable=Math.round(actual*(info.double?2:1)*100)/100;
+  const badge=$('day-badge');
+  if(!tour && !custom){
+    badge.className='badge normal';
+    badge.innerHTML='Pick a date and a package — default hours fill in automatically (❄ Sundays &amp; Finnish holidays count double)';
+  } else if(!(actual>0)){
+    badge.className=info.double?'badge double':'badge normal';
+    badge.textContent='Enter the hours you actually worked.';
+  } else if(info.double){
+    badge.className='badge double';
+    badge.innerHTML=`❄ <b>${esc(info.label)}</b> — ${fmtNum(actual)} h worked × 2 = <b>${fmtNum(payable)} payable h</b>`;
   } else {
-    badge.className = 'badge normal';
-    badge.innerHTML = `Regular day — ${custom ? 'actual' : 'default'} <b>${fmtNum(base)} h</b> (you can edit payable hours)`;
+    badge.className='badge normal';
+    badge.innerHTML=`Regular day — <b>${fmtNum(actual)} h worked</b>`;
   }
-  const fixedRate = tour ? normRate(tour.rate) : null;
-  if (fixedRate != null) {
-    badge.innerHTML += ` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(fixedRate)} €/h</b> (last known fixed package rate).</span>`;
-  } else if(tour || custom) {
+  const fixedRate=tour ? normRate(tour.rate) : null;
+  if(fixedRate!=null){
+    badge.innerHTML+=` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(fixedRate)} €/h</b> (last known fixed package rate).</span>`;
+  } else if(tour || custom){
     const normalRate=normRate(state.hourlyRate);
-    badge.innerHTML += normalRate ? ` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(normalRate)} €/h</b> (last known worker rate).</span>` : ' <span class="pkg-rate-tag">⚠ A worker rate is required before saving.</span>';
+    badge.innerHTML+=normalRate ? ` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(normalRate)} €/h</b> (last known worker rate).</span>` : ' <span class="pkg-rate-tag">⚠ A worker rate is required before saving.</span>';
   }
 }
 function updatePaidPill() {
@@ -1775,8 +1768,6 @@ function resetEntryForm() {
   $('f-tour').value = '';
   $('f-hours').value = '';
   $('f-custom-name').value = '';
-  $('f-custom-actual').value = '';
-  $('f-actual').value = '';
   recalcHours();
   $('f-date').focus();
 }
@@ -1790,22 +1781,21 @@ function addEntry() {
   if (!date) { toast('Choose a date first.'); return; }
   if (!tour && !custom) { toast('Choose a tour package first.'); return; }
   if (custom && !customName) { toast('Enter a custom package name.'); $('f-custom-name').focus(); return; }
-  if (custom && !(parseNum($('f-custom-actual').value) > 0)) { toast('Enter the actual hours worked for the custom entry.'); $('f-custom-actual').focus(); return; }
-  const actual=parseNum(custom ? $('f-custom-actual').value : $('f-actual').value);
-  if (!(actual > 0)) { toast('Enter the actual hours worked.'); return; }
-  if (!(h > 0)) { toast('Enter the payable hours for this day.'); return; }
-  const hours = Math.round(h * 100) / 100;
-  if (!Number.isFinite(hours) || !(hours > 0)) { toast('Payable hours must be at least 0.01.'); return; }
+  const actual=Math.round(h*100)/100;
+  if (!Number.isFinite(actual) || !(actual>0)) { toast('Enter the hours you worked (at least 0.01).'); return; }
+  const multiplier=doubleInfo(date).double?2:1;
+  const hours=Math.round(actual*multiplier*100)/100;
+  if (!Number.isFinite(hours) || !(hours>0)) { toast('Hours are invalid.'); return; }
   const name = custom ? customName : tour.name;
   const entry={ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours };
   const rate=entryRate(entry,state.hourlyRate);
   if (!(rate > 0)) { toast('An hourly rate is required before adding a new entry.'); return; }
-  try { payDraft[entry.id]=sidecarModule.makeMetadata(entry,{actualHours:actual,multiplier:doubleInfo(date).double?2:1,rate,payableHours:hours}); }
+  try { payDraft[entry.id]=sidecarModule.makeMetadata(entry,{actualHours:actual,multiplier,rate,payableHours:hours}); }
   catch(e) { toast(e.message); return; }
   state.entries.push(entry);
   if(!save()){ renderLog(); renderIncome(); return; } renderLog(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  toast(`Logged ${fmtNum(hours)} h on ${fmtDateLong(date)} — ${name}`);
+  toast(`Logged ${fmtNum(actual)} h worked on ${fmtDateLong(date)} — ${name}`);
   resetEntryForm();
 }
 // Editing operates on saved payable hours. It never silently re-doubles old records.
@@ -2946,7 +2936,6 @@ async function enterApp(user, freshFile) {
   $('f-tour').value = '';
   $('f-hours').value = '';
   $('f-custom-name').value = '';
-  $('f-custom-actual').value = '';
   recalcHours();
   fillTourSelect();
   renderAll();
@@ -3671,9 +3660,8 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
   });
 });
 $('f-date').addEventListener('change', recalcHours);
-$('f-tour').addEventListener('change', () => { const tour=gTours.find(t=>t.id===$('f-tour').value); $('f-actual').value=tour ? fmtNum(tour.hours) : ''; recalcHours(); });
-$('f-actual').addEventListener('input', recalcHours);
-$('f-custom-actual').addEventListener('input', recalcHours);
+$('f-tour').addEventListener('change', () => { const tour=gTours.find(t=>t.id===$('f-tour').value); $('f-hours').value=tour ? fmtNum(tour.hours) : ''; recalcHours(); });
+$('f-hours').addEventListener('input', recalcHours);
 $('f-add').addEventListener('click', addEntry);
 $('i-from').addEventListener('change', renderIncome);
 $('i-to').addEventListener('change', renderIncome);
