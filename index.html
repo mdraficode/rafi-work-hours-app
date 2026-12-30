@@ -511,7 +511,8 @@
     <div class="form">
       <div class="field"><label for="f-date">1 · Date</label><select id="f-date"></select></div>
       <div class="field"><label for="f-tour">2 · Tour package</label><select id="f-tour"></select></div>
-      <div class="field"><label for="f-hours">3 · Work hours</label>
+      <div class="field" id="f-actual-field"><label for="f-actual">3 · Actual hours worked</label><input id="f-actual" type="number" min="0" step="any" inputmode="decimal"></div>
+      <div class="field"><label for="f-hours">4 · Payable hours (editable)</label>
         <div class="hours-box"><input id="f-hours" type="number" min="0" step="0.5" inputmode="decimal"><span class="unit">h</span></div>
       </div>
       <div class="field"><label>&nbsp;</label><button id="f-add" class="primary">Add to log</button></div>
@@ -537,6 +538,10 @@
       <div class="field"><label for="edit-tour">Package</label><select id="edit-tour"></select></div>
       <div id="edit-custom-field" class="field hidden"><label for="edit-custom-name">Custom package name</label><input id="edit-custom-name" type="text" maxlength="120"></div>
       <div class="field"><label for="edit-hours">Payable hours</label><input id="edit-hours" type="number" min="0" step="any" inputmode="decimal" required></div>
+      <div id="edit-pay-details" class="hidden">
+        <div class="field"><label for="edit-actual">Actual hours worked</label><input id="edit-actual" type="number" min="0" step="any" inputmode="decimal"></div>
+        <div class="field"><label for="edit-multiplier">Saved multiplier</label><input id="edit-multiplier" type="number" min="0" step="any" inputmode="decimal"></div>
+      </div>
       <p id="edit-day-info" class="hint"></p>
       <div class="field"><label for="edit-note">Note</label><textarea id="edit-note" maxlength="500" placeholder="Optional note"></textarea></div>
       <p id="edit-paid-info" class="hint"></p>
@@ -728,6 +733,24 @@
     </div>
   </section>
 
+  <dialog id="rate-review-dialog" class="entry-dialog" aria-labelledby="rate-review-title">
+    <h2 id="rate-review-title">Review a changed hourly rate</h2>
+    <p class="hint">The last-known rate saved with a new entry differs from the current shared rate. We cannot tell which rate applied when the work happened. Choose a rate for each entry; previously synchronized entries are not changed.</p>
+    <div id="rate-review-list"></div><p id="rate-review-error" class="hint err" role="alert"></p>
+    <div class="dialog-actions"><button id="rate-review-later" class="ghost" type="button">Review later</button><button id="rate-review-apply" class="primary" type="button">Apply choices</button></div>
+  </dialog>
+  <dialog id="migration-dialog" class="entry-dialog" aria-labelledby="migration-title">
+    <h2 id="migration-title">Review earlier device data</h2>
+    <p class="hint">The previous app left a local copy that differs from the shared record. There is no reliable common starting version, so choose the version to keep for each difference. No changes are saved until you apply your choices.</p>
+    <div id="migration-list"></div><p id="migration-error" class="hint err" role="alert"></p>
+    <div class="dialog-actions"><button id="migration-later" class="ghost" type="button">Review later</button><button id="migration-apply" class="primary" type="button">Apply choices</button></div>
+  </dialog>
+  <dialog id="sync-conflict-dialog" class="entry-dialog" aria-labelledby="sync-conflict-title">
+    <h2 id="sync-conflict-title">Review sync conflict</h2>
+    <p class="hint">Changes on this device and the shared record differ. Pick a version for each conflict. Nothing is saved until you confirm.</p>
+    <div id="sync-conflict-list"></div><p id="sync-conflict-error" class="hint err" role="alert"></p>
+    <div class="dialog-actions"><button id="sync-conflict-later" class="ghost" type="button">Review later</button><button id="sync-conflict-apply" class="primary" type="button">Apply choices</button></div>
+  </dialog>
   <!-- ============ HELP & INFO (all instructions in one place) ============ -->
   <dialog id="info-dialog" class="info-dialog" aria-labelledby="info-title">
     <div class="info-head">
@@ -737,8 +760,8 @@
     <div class="info-body">
       <div class="info-section">
         <h3>Logging a new entry</h3>
-        <p>Sequence: <b>Date → Tour package → Work hours</b>. Work hours are pre-filled with the package default — Sundays and Finnish public holidays are doubled automatically <b>❄</b> — but every field stays editable.</p>
-        <p>The hours field stores <b>payable hours</b>, not necessarily actual time worked. On a double day, if you change it, enter twice the actual hours (for example, 4 hours worked → 8 payable hours).</p>
+        <p>Sequence: <b>Date → Tour package → Actual hours → Payable hours</b>. Actual hours start with the package default and can be corrected. Payable hours are calculated using the app’s existing day multiplier and can also be edited.</p>
+        <p>New entries save actual hours, the day multiplier, any manual payable-hours adjustment and the applicable hourly rate separately. The saved rate does not change when rates are updated. Earlier entries retain their payable hours; their actual hours are unknown and their earnings use current-rate estimates.</p>
         <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then type the package name and the actual hours worked. Payable hours are calculated for the selected date and can be adjusted before saving. Custom entries use your normal hourly rate and do not create a shared package.</p>
       </div>
       <div class="info-section">
@@ -759,7 +782,7 @@
         <h3>Work log &amp; editing</h3>
         <p>Tap an entry in the work log to edit it. Paid entries are shown in grey. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
         <p>Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date.</p>
-        <p>In the edit dialog, hours are the final <b>payable hours</b>, including any double-day multiplier. Changing the date or package does not recalculate them; check and adjust them yourself. Editing an entry that is already paid asks for confirmation first.</p>
+        <p>In the edit dialog, payable hours are final. For new entries, actual hours and the multiplier can also be corrected; the saved hourly rate stays unchanged. Older entries have no saved actual hours, so none are guessed. Changing the date or package does not automatically recalculate hours. Editing a paid entry asks for confirmation.</p>
       </div>
       <div class="info-section">
         <h3>Total income</h3>
@@ -771,7 +794,7 @@
       </div>
       <div class="info-section">
         <h3>Backup &amp; app key</h3>
-        <p>Every change is automatically saved to the shared private record — and only removed when deleted here in the app. The <b>Backup</b> tab lets this device reconnect to the record (paste a new app key if the saved one has expired or been revoked), and lets you export/import your own work log as an extra manual backup — useful for moving data between devices.</p>
+        <p>Changes are kept on this device and retried when the connection returns. Check the sync indicator: <b>Saved</b> means synchronized; an error or conflict requires attention. For an unsaved-device warning, keep the tab open and export a backup. The <b>Backup</b> tab also lets you reconnect with a replacement app key and export or import your work log.</p>
       </div>
       <div class="info-section">
         <h3>Password</h3>
@@ -795,7 +818,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Data auto-saves to the shared GitHub record · ❄ Work Hour Records</footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-1</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -920,13 +943,25 @@ function loadState() {
 const DEFAULT_HOURLY_RATE = 12;   // new worker accounts start here; admin can change it per worker
 function emptyRecord() { return { entries: [], paidUpToDate: null, hourlyRate: null, updatedAt: null }; }
 function newWorkerRecord() { return { entries: [], paidUpToDate: null, hourlyRate: DEFAULT_HOURLY_RATE, updatedAt: null }; }
+function validateRecordForWrite(raw) {
+  const ids=new Set();
+  if(!raw||!Array.isArray(raw.entries))throw Error('Record is invalid; manual review required.');
+  for(const e of raw.entries){
+    if(!e||typeof e.id!=='string'||!e.id||ids.has(e.id)||!e.date||!e.tourName||!Number.isFinite(Number(e.hours)))throw Error('An entry is invalid or has a duplicate ID; manual review required.');
+    ids.add(e.id);
+  }
+}
 function normalizeRecord(r) {
   return {
-    entries: Array.isArray(r.entries) ? r.entries.filter(x => x && x.date && x.tourName && Number.isFinite(Number(x.hours))).map(x => ({
-      id: String(x.id || newId()), date: String(x.date), tourId: String(x.tourId || ''), tourName: String(x.tourName),
-      hours: Math.round(Number(x.hours) * 100) / 100, note: typeof x.note === 'string' ? x.note : '',
-      paid: x.paid === true, ...(x.paidExclude === true ? { paidExclude: true } : {})
-    })) : [],
+    ...r,
+    entries: Array.isArray(r.entries) ? r.entries.filter(x => x && x.date && x.tourName && Number.isFinite(Number(x.hours))).map(x => {
+      const extra={...x}; delete extra.paidExclude;
+      return {...extra,
+        id: String(x.id || newId()), date: String(x.date), tourId: String(x.tourId || ''), tourName: String(x.tourName),
+        hours: Math.round(Number(x.hours) * 100) / 100, note: typeof x.note === 'string' ? x.note : '',
+        paid: x.paid === true, ...(x.paidExclude === true ? { paidExclude: true } : {})
+      };
+    }) : [],
     paidUpToDate: typeof r.paidUpToDate === 'string' ? r.paidUpToDate : null,
     hourlyRate: (r.hourlyRate != null && Number.isFinite(Number(r.hourlyRate))) ? Number(r.hourlyRate) : null,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : null
@@ -954,18 +989,21 @@ function pkgRate(tourId) {                  // a package's own rate, or null
   const t = (gTours || []).find(x => x.id === tourId);
   return t ? normRate(t.rate) : null;
 }
-function entryRate(entry, fallbackRate) {   // package rate wins over the worker's rate
+function entryRate(entry, fallbackRate, metadata=payDraft) {   // package rate wins over the worker's rate
+  if(metadata===null || (payUnavailable && !isAdmin))return null;
+  const meta=entry && metadata[entry.id];
+  if(meta){ try { if(JSON.stringify(sidecarModule.sourceOf(entry))!==JSON.stringify(meta.source))return null; return normRate(meta.rateSnapshot); } catch(e) { return null; } }
   const pr = entry ? pkgRate(entry.tourId) : null;
   if (pr != null) return pr;
   const f = Number(fallbackRate);
   return Number.isFinite(f) && f > 0 ? f : null;
 }
-function entryMoney(entry, fallbackRate) {  // hours x that entry's rate
-  const r = entryRate(entry, fallbackRate);
+function entryMoney(entry, fallbackRate, metadata=payDraft) {  // hours x that entry's rate
+  const r = entryRate(entry, fallbackRate, metadata);
   return r == null ? 0 : entry.hours * r;
 }
-function moneyFor(entries, fallbackRate) {
-  return (entries || []).reduce((sum, e) => sum + entryMoney(e, fallbackRate), 0);
+function moneyFor(entries, fallbackRate, metadata=payDraft) {
+  return (entries || []).reduce((sum, e) => sum + entryMoney(e, fallbackRate, metadata), 0);
 }
 let gTours = DEFAULT_TOURS.map(t => ({ ...t }));
 let gData = null;
@@ -982,10 +1020,492 @@ function loadCache(userId) {
     return raw ? normalizeRecord(JSON.parse(raw)) : null;
   } catch (e) { return null; }
 }
+const mergeModule=(()=>{
+/* Staging prototype: 3-way merge of a single worker record.
+ * base is the last common snapshot, local contains pending edits, remote is the
+ * newly fetched record. Never mutates inputs and never resolves a conflict itself.
+ * This module is NOT integrated with the app or its durable write protocol.
+ */
+const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+const stable = value => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + stable(value[k])).join(',') + '}';
+};
+const same = (a,b) => stable(a) === stable(b);
+function validate(record,label) {
+  if (!record || typeof record !== 'object' || !Array.isArray(record.entries)) throw Error(label + ' must be a record with entries');
+  const ids=new Set();
+  for (const e of record.entries) {
+    if (!e || typeof e.id !== 'string' || !e.id) throw Error(label + ' contains an entry without a stable ID');
+    if (ids.has(e.id)) throw Error(label + ' has duplicate entry IDs');
+    ids.add(e.id);
+  }
+}
+function mergeRecords(base,local,remote) {
+  validate(base,'base'); validate(local,'local');
+  if (remote === null) return { merged: null, conflicts: [{type:'worker-deleted', id:null, base:clone(base), local:clone(local), remote:null}] };
+  validate(remote,'remote');
+  const merged=clone(remote),conflicts=[];
+  const index=r=>new Map(r.entries.map(e=>[e.id,e]));
+  const bm=index(base),lm=index(local),rm=index(remote);
+  const ids=new Set([...rm.keys(),...lm.keys(),...bm.keys()]);
+  const entries=[];
+  for(const id of ids){
+    const b=bm.get(id),l=lm.get(id),r=rm.get(id);
+    let result;
+    if(same(l,b))result=r;
+    else if(same(r,b) || same(l,r))result=l;
+    else { conflicts.push({type:'entry',id,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});result=r; }
+    if(result!==undefined)entries.push(clone(result));
+  }
+  merged.entries=entries;
+  const skip=new Set(['entries','updatedAt']);
+  for(const key of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
+    if(skip.has(key))continue;
+    const b=base[key],l=local[key],r=remote[key];let result;
+    if(same(l,b))result=r;
+    else if(same(r,b)||same(l,r))result=l;
+    else {conflicts.push({type:'record-field',id:key,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});result=r;}
+    if(result===undefined)delete merged[key];else merged[key]=clone(result);
+  }
+  return {merged,conflicts};
+}
+return {mergeRecords};
+})();
+const payModule=(()=>{
+/* Staging prototype only. Does not change live app or existing records. */
+function positiveNumber(n,label){if(typeof n!=='number'||!Number.isFinite(n)||n<=0)throw Error(label+' must be a finite positive number');return n;}
+function round2(n){return Math.round((n+Number.EPSILON)*100)/100;}
+function createPaySnapshot({actualHours,multiplier,rate,payableHours}){
+  const actual=round2(positiveNumber(actualHours,'actual hours'));
+  const mult=positiveNumber(multiplier,'multiplier');
+  const hourly=round2(positiveNumber(rate,'rate'));
+  const expected=round2(actual*mult);
+  const payable=round2(positiveNumber(payableHours,'payable hours'));
+  if (!(actual>0&&hourly>0&&expected>0&&payable>0) || !Number.isFinite(expected)) throw Error('values must be representable at two decimals');
+  return {actualHours:actual,multiplier:mult,payableHours:payable,rateSnapshot:hourly,manualAdjustment:payable!==expected};
+}
+function estimate(entry,currentRate){
+  if(!entry || typeof entry.hours!=='number' || !Number.isFinite(entry.hours) || entry.hours<0)throw Error('invalid saved hours');
+  const hasSnapshot=Object.prototype.hasOwnProperty.call(entry,'rateSnapshot');
+  const rate=hasSnapshot?positiveNumber(entry.rateSnapshot,'saved rate'):positiveNumber(currentRate,'current rate');
+  return {rate,earnings:round2(entry.hours*rate),rateSource:hasSnapshot?'saved':'legacy-estimate'};
+}
+return {createPaySnapshot,estimate};
+})();
+const sidecarModule=(()=>{
+/* Isolated compatibility experiment, NOT production ready.
+ * An old app rewrites records.json while dropping unrecognized fields. A separate
+ * metadata document is not touched by that old rewrite. Apply a snapshot only
+ * when it still matches the financial details it was saved for; if an old app
+ * edits date/package/hours, require review rather than silently reusing it.
+ */
+const {createPaySnapshot,estimate}=payModule;
+function sourceOf(e){
+ if(!e||typeof e.id!=='string'||!e.id||typeof e.date!=='string'||!e.date||typeof e.hours!=='number'||!Number.isFinite(e.hours)||e.hours<=0)throw Error('Invalid entry');
+ const tourId=typeof e.tourId==='string'?e.tourId:'';
+ return {id:e.id,date:e.date,tourId,hours:e.hours,...(!tourId?{tourName:String(e.tourName||'')}: {})};
+}
+function makeMetadata(e,pay){
+ const p=createPaySnapshot(pay),source=sourceOf(e);
+ if(source.hours!==p.payableHours)throw Error('Payable hours do not match entry');
+ return {source,rateSnapshot:p.rateSnapshot,actualHours:p.actualHours,multiplier:p.multiplier,manualAdjustment:p.manualAdjustment};
+}
+function readMetadata(e,doc,currentRate){
+ const id=sourceOf(e).id,meta=doc?.entries?.[id];
+ if(!meta)return {...estimate(e,currentRate),status:'legacy-estimate'};
+ const same=JSON.stringify(sourceOf(e))===JSON.stringify(meta.source);
+ if(!same)return {status:'needs-review',rateSource:'unknown',earnings:null,reason:'Entry date, package, or payable hours changed after its snapshot.'};
+ return {...estimate({...e,rateSnapshot:meta.rateSnapshot},currentRate),status:'saved-snapshot',actualHours:meta.actualHours,multiplier:meta.multiplier,manualAdjustment:meta.manualAdjustment};
+}
+function replaceMetadata(doc,id,meta){
+ if(!id||!doc||doc.version!==1||!doc.entries)throw Error('Invalid metadata document');
+ if(meta.source.id!==id)throw Error('Metadata ID mismatch');
+ return {...doc,entries:{...doc.entries,[id]:JSON.parse(JSON.stringify(meta))}};
+}
+return {sourceOf,makeMetadata,readMetadata,replaceMetadata};
+})();
+const payMergeModule=(()=>{
+/* Staging algorithm only; outputs a proposed merge without writing anything. */
+const {mergeRecords}=mergeModule;
+const {sourceOf}=sidecarModule;
+const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
+const stable=x=>x===undefined?'undefined':x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
+const same=(a,b)=>stable(a)===stable(b);
+function mergePayLedger(base,local,remote,baseMeta={},localMeta={},remoteMeta={}){
+ const recordResult=mergeRecords(base,local,remote);
+ if(!recordResult.merged)return {merged:null,metadata:null,conflicts:recordResult.conflicts};
+ const conflicts=[...recordResult.conflicts],metadata={};
+ const be=new Map(base.entries.map(e=>[e.id,e])),le=new Map(local.entries.map(e=>[e.id,e])),re=new Map(remote.entries.map(e=>[e.id,e]));
+ const merged=new Map(recordResult.merged.entries.map(e=>[e.id,e]));
+ // Remote deletion may be an intentional delete, or a legacy client that
+ // overwrote a newer record. Without a server-enforced protocol it is unsafe
+ // to infer which. Require review even when the local copy itself is unchanged.
+ for(const [id,b] of be){
+  const l=le.get(id),r=re.get(id);
+  if(l&&!r&&!conflicts.some(c=>c.type==='entry'&&c.id===id))
+   conflicts.push({type:'entry',id,base:clone(b),local:clone(l),remote:null,reason:'remote-deletion'});
+ }
+ for(const [id,m] of Object.entries(remoteMeta)){
+  if(!re.has(id)&&!le.has(id))conflicts.push({type:'orphan-pay',id,metadata:clone(m)});
+ }
+ for(const id of new Set([...Object.keys(baseMeta),...Object.keys(localMeta),...Object.keys(remoteMeta)])){
+  const b=baseMeta[id],l=localMeta[id],r=remoteMeta[id],entry=merged.get(id);
+  // A deletion and a simultaneous pay-details edit must both be reviewed.
+  if(be.has(id) && ((!le.has(id)&&!same(r,b))||(!re.has(id)&&!same(l,b)))){
+   conflicts.push({type:'delete-vs-pay',id,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});continue;
+  }
+  let meta;
+  if(same(l,b))meta=r;else if(same(r,b)||same(l,r))meta=l;
+  else {conflicts.push({type:'pay-metadata',id,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});continue;}
+  // A hard-deleted entry should not keep a pay record.
+  if(!entry)continue;
+  if(meta===undefined)continue;
+  let signature;
+  try{signature=sourceOf(entry)}catch(e){conflicts.push({type:'invalid-entry',id});continue;}
+  if(!same(meta.source,signature)){conflicts.push({type:'stale-pay',id,metadata:clone(meta),entry:clone(entry)});continue;}
+  metadata[id]=clone(meta);
+ }
+ return {merged:recordResult.merged,metadata,conflicts};
+}
+return {mergePayLedger};
+})();
+const rateReviewModule=(()=>{
+// Detect an uncertain rate for a locally-new entry when the shared rate changed
+// before that entry first reached the server. No historical rate is inferred.
+const clone=x=>JSON.parse(JSON.stringify(x));
+const stable=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
+const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0?Math.round(x*100)/100:null;
+function currentRate(entry,record,tours){
+ if(entry.tourId){
+  const tour=Array.isArray(tours)?tours.find(t=>t.id===entry.tourId):null;
+  if(!tour)return null;
+  const fixed=positive(Number(tour.rate));if(fixed!==null)return fixed;
+ }
+ return positive(Number(record.hourlyRate));
+}
+function rateMarker(entry,rate){return JSON.stringify([entry.tourId||'',rate]);}
+function detectRateReviews(base,local,baseMeta,localMeta,remoteRecord,tours,reviewed={},remoteMeta={}){
+ const baseIds=new Set(base.entries.map(e=>e.id)),result=[];
+ for(const e of local.entries){
+  const m=localMeta[e.id];if(baseIds.has(e.id)||baseMeta[e.id]||!m)continue;
+  // The prior commit may have succeeded despite an interrupted response. If
+  // the entry and matching snapshot are already remote, it is historical now.
+  if(remoteRecord.entries.some(x=>x.id===e.id) && remoteMeta[e.id] && stable(remoteMeta[e.id])===stable(m))continue;
+  const saved=positive(m.rateSnapshot);if(saved===null)throw Error('Invalid saved rate');
+  const current=currentRate(e,remoteRecord,tours),marker=rateMarker(e,current);
+  if(current!==saved && reviewed[e.id]!==marker)result.push({id:e.id,entry:clone(e),savedRate:saved,currentRate:current,marker});
+ }
+ return result;
+}
+function applyRateReviews(reviews,metadata,reviewed,choices){
+ const next=clone(metadata),accepted=clone(reviewed||{});
+ for(const r of reviews){
+  const choice=choices[r.id];if(choice!=='saved'&&choice!=='current')throw Error('Choose a rate for every entry');
+  if(!next[r.id]||positive(next[r.id].rateSnapshot)!==r.savedRate)throw Error('Pay details changed; review again');
+  if(choice==='current'){
+   if(r.currentRate===null)throw Error('No current rate is available for this entry');
+   next[r.id].rateSnapshot=r.currentRate;
+  }
+  accepted[r.id]=r.marker;
+ }
+ return {metadata:next,reviewedRates:accepted};
+}
+return {currentRate,detectRateReviews,applyRateReviews};
+})();
+const atomicModule=(()=>{
+/* Staged prototype: durable worker draft + pay metadata + atomic Git commit.
+ * No production adapter, UI, old-client guard or rollout integration yet.
+ */
+const {mergePayLedger}=payMergeModule;
+const {sourceOf}=sidecarModule;
+const {detectRateReviews,applyRateReviews}=rateReviewModule;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const stable=x=>x===undefined?'undefined':x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).filter(k=>k!=='updatedAt').sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
+class AtomicWorkerJournal {
+ constructor(storage,id){if(!id)throw Error('worker ID required');this.storage=storage;this.id=id;this.key='staged-atomic-worker:'+id;const raw=storage.getItem(this.key);this.lastRaw=raw;this.value=raw?JSON.parse(raw):null;this.busy=false;if(this.value&&this.value.version!==1)throw Error('Unsupported journal version');}
+ persist(v){if(this.storage.getItem(this.key)!==this.lastRaw)throw Error('Another tab changed the local journal; export this tab before reloading');const raw=JSON.stringify(v);this.storage.setItem(this.key,raw);this.lastRaw=raw;this.value=v;}
+ initialize(record,meta={}){this.initializeWithDraft(record,meta,record,meta);}
+ initializeWithDraft(record,meta,local,localMeta){
+  if(this.value)throw Error('Journal already exists');
+  const baseline=mergePayLedger(record,record,record,meta,meta,meta),draft=mergePayLedger(local,local,local,localMeta,localMeta,localMeta);
+  if(baseline.conflicts.length||draft.conflicts.length)throw Error('Record and pay details need manual review before opening');
+  this.persist({version:1,base:copy(record),local:copy(local),baseMeta:copy(meta),localMeta:copy(localMeta)});
+ }
+ edit(record,meta){if(!this.value)throw Error('Verified base required');if(!record||!Array.isArray(record.entries)||!meta)throw Error('Invalid draft');const check=mergePayLedger(record,record,record,meta,meta,meta);if(check.conflicts.length)throw Error('Draft pay details require review');this.persist({...this.value,local:copy(record),localMeta:copy(meta)});}
+ get snapshot(){return this.value?copy(this.value):null;}
+ get dirty(){return this.value&&(stable(this.value.base)!==stable(this.value.local)||stable(this.value.baseMeta)!==stable(this.value.localMeta));}
+ // Each conflicting entry and its pay details are reviewed as one unit.
+ // A decision always rebases on the reviewed remote and the next sync rechecks it.
+ resolve(result,choices){
+  if(!this.value||!result||result.status!=='conflict'||!result.remote||!result.candidate||!result.localAtDetection||!result.localMetaAtDetection)throw Error('Conflict is not resolvable');
+  if(stable(this.value.local)!==stable(result.localAtDetection)||stable(this.value.localMeta)!==stable(result.localMetaAtDetection))throw Error('Local draft changed; review the conflict again');
+  const record=copy(result.candidate.merged),meta=copy(result.candidate.metadata),local=result.localAtDetection,remote=result.remote;
+  const ids=new Set();
+  for(const c of result.conflicts){
+   if(c.type==='record-field'){
+    const choice=choices['record-field:'+c.id];if(choice!=='local'&&choice!=='remote')throw Error('A choice is required for '+c.id);
+    const source=choice==='local'?local:remote;
+    if(Object.hasOwn(source,c.id))record[c.id]=copy(source[c.id]);else delete record[c.id];
+   } else if(['entry','pay-metadata','delete-vs-pay','stale-pay','invalid-entry'].includes(c.type))ids.add(c.id);
+   else throw Error('Conflict requires manual review');
+  }
+  for(const id of ids){
+   const choice=choices['entry:'+id];if(!['local','remote'].includes(choice))throw Error('A choice is required for entry '+id);
+   const useLocal=choice==='local',source=useLocal?local:remote,sourceMeta=useLocal?result.localMetaAtDetection:result.remoteMeta;
+   const entry=source.entries.find(x=>x.id===id),pos=record.entries.findIndex(x=>x.id===id);
+   if(pos>=0)record.entries.splice(pos,1);
+   delete meta[id];
+   if(entry){
+    record.entries.push(copy(entry));
+    const m=sourceMeta[id];
+    if(m){
+     if(stable(sourceOf(entry))!==stable(m.source))throw Error('Selected pay details do not match the entry; manual review required');
+     meta[id]=copy(m);
+    }
+   }
+  }
+  // Validate all selected combinations, including non-conflicting candidate fields.
+  const verified=mergePayLedger(record,record,record,meta,meta,meta);
+  if(verified.conflicts.length)throw Error('Selected changes still need review');
+  this.persist({version:1,base:copy(remote),local:record,baseMeta:copy(result.remoteMeta),localMeta:meta});
+ }
+ resolveRates(result,choices){
+  if(!this.value||!result||result.status!=='rate-review'||!result.reviews||!result.localAtDetection||!result.localMetaAtDetection)throw Error('Rate review is not available');
+  if(stable(this.value.local)!==stable(result.localAtDetection)||stable(this.value.localMeta)!==stable(result.localMetaAtDetection))throw Error('Local draft changed; review rates again');
+  const next=applyRateReviews(result.reviews,this.value.localMeta,this.value.reviewedRates||{},choices);
+  this.persist({...this.value,localMeta:next.metadata,reviewedRates:next.reviewedRates});
+ }
+ async sync(adapter){
+  if(this.busy)return {status:'busy'};if(!this.value)throw Error('No verified base');this.busy=true;
+  try{for(let n=0;n<4;n++){
+   const sent=copy(this.value),remote=await adapter.readSnapshot();
+   if(!remote?.head||!remote.records?.records)throw Error('Invalid snapshot');
+   const rr=remote.records.records[this.id];if(!rr)return {status:'worker-deleted'};
+   const ledger=remote.ledger?copy(remote.ledger):{version:1,workers:{}};
+   if(ledger.version!==1||!ledger.workers||typeof ledger.workers!=='object')throw Error('Invalid ledger');
+   const rm=ledger.workers[this.id]?.entries||{};
+   const out=mergePayLedger(sent.base,sent.local,rr,sent.baseMeta,sent.localMeta,rm);
+   if(out.conflicts.length)return {status:'conflict',conflicts:out.conflicts,remote:copy(rr),remoteMeta:copy(rm),candidate:out,localAtDetection:copy(sent.local),localMetaAtDetection:copy(sent.localMeta)};
+   const reviews=detectRateReviews(sent.base,sent.local,sent.baseMeta,sent.localMeta,rr,remote.records.tours,sent.reviewedRates||{},rm);
+   if(reviews.length)return {status:'rate-review',reviews,localAtDetection:copy(sent.local),localMetaAtDetection:copy(sent.localMeta)};
+   const next=copy(remote.records);
+   ledger.workers[this.id]??={entries:{}};ledger.workers[this.id].entries=copy(out.metadata);
+   const changed=stable(rr)!==stable(out.merged)||stable(rm)!==stable(out.metadata);
+   if(changed){
+    // Compatibility signal only: merge/conflict decisions never use timestamps.
+    // Older clients inspect these fields when deciding whether to refresh.
+    const old=Date.parse(rr.updatedAt||''),stamp=new Date(Math.max(Date.now(),Number.isFinite(old)?old+1:0)).toISOString();
+    out.merged.updatedAt=stamp;next.updatedAt=stamp;
+   }
+   next.records[this.id]=copy(out.merged);
+   if(changed && !await adapter.commit(remote.head,{records:next,ledger}))continue;
+   const latest=copy(this.value);
+   const rebase=mergePayLedger(sent.local,latest.local,out.merged,sent.localMeta,latest.localMeta,out.metadata);
+   if(rebase.conflicts.length)return {status:'conflict',conflicts:rebase.conflicts,remote:copy(out.merged),remoteMeta:copy(out.metadata),candidate:rebase,localAtDetection:copy(latest.local),localMetaAtDetection:copy(latest.localMeta)};
+   this.persist({version:1,base:copy(out.merged),local:copy(rebase.merged),baseMeta:copy(out.metadata),localMeta:copy(rebase.metadata),reviewedRates:copy(latest.reviewedRates||{})});
+   return {status:this.dirty?'pending':'synced'};
+  }return {status:'retry'};}finally{this.busy=false;}
+ }
+}
+return {AtomicWorkerJournal};
+})();
+const gitModule=(()=>{
+/* NOT production integrated. API adapter for staged atomic-ledger experiments.
+ * An injected request function must attach credentials in headers, never in URLs.
+ * All files are read from the same immutable commit. A single non-forced ref
+ * update publishes the two-file commit. A concurrent writer causes retry.
+ */
+class GitAtomicAdapter {
+ constructor(request,{branch='main'}={}){if(typeof request!=='function')throw Error('request required');if(branch!=='main'&&!/^wh-app-test-[a-z0-9-]{8,60}$/.test(branch))throw Error('Unsupported branch');this.request=request;this.branch=branch;this.trees=new Map();}
+ async json(method,path,body,allow404=false){
+  const r=await this.request(method,path,body);
+  if(!r||typeof r.status!=='number')throw Error('Invalid GitHub response');
+  if(r.status===404&&allow404)return null;
+  if(r.status<200||r.status>=300){const e=new Error('GitHub '+method+' '+path.split('?')[0]+' failed (HTTP '+r.status+')');e.status=r.status;throw e;}
+  return r.body;
+ }
+ async readSnapshot(){
+  const ref=await this.json('GET','git/ref/heads/'+this.branch);const head=ref?.object?.sha;
+  if(!/^[a-f0-9]{40}$/i.test(head||''))throw Error('Invalid branch head');
+  const commit=await this.json('GET','git/commits/'+head),tree=commit?.tree?.sha;
+  if(!/^[a-f0-9]{40}$/i.test(tree||''))throw Error('Invalid tree');
+  const read=async(path,optional)=>{
+   const r=await this.json('GET','contents/'+path+'?ref='+head,undefined,optional);
+   if(r===null)return null;
+   if(!r||typeof r.content!=='string'||r.encoding!=='base64')throw Error('Invalid file response');
+   // Injected decoder supports browser or Node, chosen by the integration layer.
+   return JSON.parse(this.decode(r.content));
+  };
+  if(typeof this.decode!=='function')throw Error('UTF-8 decoder required');
+  const records=await read('data/records.json',false),ledger=await read('data/pay-metadata-v1.json',true);
+  if(!records?.records||typeof records.records!=='object')throw Error('Shared records file missing or invalid');
+  this.trees.set(head,tree);return {head,records,ledger};
+ }
+ async commit(expectedHead,{records,ledger}){
+  const base=this.trees.get(expectedHead);if(!base)throw Error('Unknown base commit');
+  if(!records?.records||!ledger||ledger.version!==1)throw Error('Invalid files');
+  const blobs=[];
+  for(const [path,obj] of [['data/records.json',records],['data/pay-metadata-v1.json',ledger]]){
+   const blob=await this.json('POST','git/blobs',{content:JSON.stringify(obj,null,2),encoding:'utf-8'});
+   if(!/^[a-f0-9]{40}$/i.test(blob?.sha||''))throw Error('Invalid blob SHA');blobs.push({path,mode:'100644',type:'blob',sha:blob.sha});
+  }
+  const tree=await this.json('POST','git/trees',{base_tree:base,tree:blobs});
+  if(!/^[a-f0-9]{40}$/i.test(tree?.sha||''))throw Error('Invalid tree SHA');
+  const commit=await this.json('POST','git/commits',{message:'chore: update work entry and pay details',tree:tree.sha,parents:[expectedHead]});
+  if(!/^[a-f0-9]{40}$/i.test(commit?.sha||''))throw Error('Invalid commit SHA');
+  try{await this.json('PATCH','git/refs/heads/'+this.branch,{sha:commit.sha,force:false});return true;}
+  catch(e){if(e.status===409||e.status===422)return false;throw e;}
+ }
+}
+return {GitAtomicAdapter};
+})();
+let payDraft={}, adminLedger=null, unsavedMemory=false, payUnavailable=false, pendingMigration=null;
+const SafeJournal = (() => { const mergeModule = (()=>{
+
+/* Staging prototype: 3-way merge of a single worker record.
+ * base is the last common snapshot, local contains pending edits, remote is the
+ * newly fetched record. Never mutates inputs and never resolves a conflict itself.
+ * This module is NOT integrated with the app or its durable write protocol.
+ */
+const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+const stable = value => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + stable(value[k])).join(',') + '}';
+};
+const same = (a,b) => stable(a) === stable(b);
+function validate(record,label) {
+  if (!record || typeof record !== 'object' || !Array.isArray(record.entries)) throw Error(label + ' must be a record with entries');
+  const ids=new Set();
+  for (const e of record.entries) {
+    if (!e || typeof e.id !== 'string' || !e.id) throw Error(label + ' contains an entry without a stable ID');
+    if (ids.has(e.id)) throw Error(label + ' has duplicate entry IDs');
+    ids.add(e.id);
+  }
+}
+function mergeRecords(base,local,remote) {
+  validate(base,'base'); validate(local,'local');
+  if (remote === null) return { merged: null, conflicts: [{type:'worker-deleted', id:null, base:clone(base), local:clone(local), remote:null}] };
+  validate(remote,'remote');
+  const merged=clone(remote),conflicts=[];
+  const index=r=>new Map(r.entries.map(e=>[e.id,e]));
+  const bm=index(base),lm=index(local),rm=index(remote);
+  const ids=new Set([...rm.keys(),...lm.keys(),...bm.keys()]);
+  const entries=[];
+  for(const id of ids){
+    const b=bm.get(id),l=lm.get(id),r=rm.get(id);
+    let result;
+    if(same(l,b))result=r;
+    else if(same(r,b) || same(l,r))result=l;
+    else { conflicts.push({type:'entry',id,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});result=r; }
+    if(result!==undefined)entries.push(clone(result));
+  }
+  merged.entries=entries;
+  const skip=new Set(['entries','updatedAt']);
+  for(const key of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
+    if(skip.has(key))continue;
+    const b=base[key],l=local[key],r=remote[key];let result;
+    if(same(l,b))result=r;
+    else if(same(r,b)||same(l,r))result=l;
+    else {conflicts.push({type:'record-field',id:key,base:clone(b)??null,local:clone(l)??null,remote:clone(r)??null});result=r;}
+    if(result===undefined)delete merged[key];else merged[key]=clone(result);
+  }
+  return {merged,conflicts};
+}
+return {mergeRecords};
+
+})();
+
+/* Isolated staging prototype, not connected to the live app.
+ * Persists one worker's common base and local draft in a single storage item.
+ * An external adapter performs optimistic writes with compare-and-swap.
+ */
+const { mergeRecords } = mergeModule;
+const clone = x => JSON.parse(JSON.stringify(x));
+const same = (a,b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+function canonical(x) {
+ if (Array.isArray(x)) return x.map(canonical);
+ if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).filter(k=>k!=='updatedAt').sort().map(k=>[k,canonical(x[k])]));
+ return x;
+}
+class Journal {
+ constructor(storage,workerId){
+  if(!storage||!workerId)throw Error('storage and worker ID are required');
+  this.storage=storage;this.key='work-hours-staged-sync:'+workerId;this.inFlight=false;this.value=null;
+  const raw=storage.getItem(this.key);
+  if(raw){ const v=JSON.parse(raw);if(v.version!==1||!v.base||!v.local)throw Error('Invalid sync journal; manual recovery required'); this.value=v; }
+ }
+ persist(next){const encoded=JSON.stringify(next);this.storage.setItem(this.key,encoded);this.value=next;}
+ initialize(record){if(this.value)throw Error('Existing journal must not be replaced');mergeRecords(record,record,record);this.persist({version:1,base:clone(record),local:clone(record)});}
+ edit(record){if(!this.value)throw Error('Cannot edit without a verified base');mergeRecords(this.value.base,record,this.value.base);this.persist({...this.value,local:clone(record)});}
+ get dirty(){return !!this.value&&!same(this.value.base,this.value.local);}
+ get snapshot(){return this.value?clone(this.value):null;}
+ // The UI must show each conflicting entry and gather an explicit choice.
+ // Persist the reviewed remote as the new base so any further remote edits
+ // are detected by the next 3-way merge, not silently overwritten.
+ resolve(result,choices){
+  if(!this.value||!result||result.status!=='conflict'||!result.remote||!result.candidate) throw Error('Conflict cannot be resolved here');
+  if(result.conflicts.some(c=>c.type==='worker-deleted')) throw Error('Deleted worker requires admin review');
+  const desired=clone(result.candidate);
+  for(const c of result.conflicts){
+   const key=c.type+':'+c.id,choice=choices[key];
+   if(choice!=='local'&&choice!=='remote')throw Error('A choice is required for '+key);
+   const value=c[choice];
+   if(c.type==='entry'){
+    const ix=desired.entries.findIndex(e=>e.id===c.id);
+    if(value===null){if(ix!==-1)desired.entries.splice(ix,1);}
+    else if(ix===-1)desired.entries.push(clone(value));else desired.entries[ix]=clone(value);
+   }else if(c.type==='record-field'){
+    if(value===null && !Object.hasOwn(result.remote,c.id))delete desired[c.id];else desired[c.id]=clone(value);
+   }else throw Error('Unknown conflict type');
+  }
+  // The local draft may have changed while the conflict UI was open: do not
+  // let a stale choice delete those new edits. The caller must re-fetch/review.
+  if(!same(this.value.local,result.localAtDetection))throw Error('Local draft changed; review the conflict again');
+  this.persist({version:1,base:clone(result.remote),local:desired});
+ }
+ async sync(adapter){
+  if(this.inFlight)return {status:'busy'};
+  if(!this.value)throw Error('Cannot sync without a verified base');
+  this.inFlight=true;
+  try{
+   for(let attempt=0;attempt<4;attempt++){
+    const sent=clone(this.value),remote=await adapter.read();
+    if(!remote || !Object.hasOwn(remote,'record') || !remote.version) throw Error('Invalid read result');
+    const outcome=mergeRecords(sent.base,sent.local,remote.record);
+    if(outcome.conflicts.length)return {status:'conflict',conflicts:outcome.conflicts,remote:clone(remote.record),candidate:outcome.merged,localAtDetection:clone(sent.local)};
+    const target=outcome.merged;
+    if(!same(target,remote.record)){
+      const ok=await adapter.write(remote.version,clone(target));
+      if(!ok)continue;
+    }
+    // Edits may arrive while a network request is in flight. Rebase only the
+    // newly made local changes over the committed record; never clear them.
+    const latest=clone(this.value);
+    const rebased=mergeRecords(sent.local,latest.local,target);
+    if(rebased.conflicts.length)return {status:'conflict',conflicts:rebased.conflicts,remote:clone(target),candidate:rebased.merged,localAtDetection:clone(latest.local)};
+    this.persist({version:1,base:clone(target),local:clone(rebased.merged)});
+    return {status:this.dirty?'pending':'synced'};
+   }
+   return {status:'retry'};
+  }finally{this.inFlight=false;}
+ }
+}
+return Journal;
+
+})();
+let workerJournal = null, latestSyncConflict = null, latestRateReview = null;
 const save = () => {
   state.updatedAt = new Date().toISOString();
+  try { if (!workerJournal) throw Error('No verified sync base'); workerJournal.edit(normalizeRecord(state),payDraft); }
+  catch (e) { unsavedMemory=true; clearTimeout(cloudTimer); setCloudStatus('warn'); toast('⚠ This tab has unsaved changes. Keep it open and export a backup. ' + e.message); return false; }
+  unsavedMemory=false;
   writeCache();
+  setCloudStatus('saving');
   scheduleCloudPush();
+  return true;
 };
 
 let toastTimer = null;
@@ -1041,7 +1561,9 @@ function recalcHours() {
   const custom = $('f-tour').value === CUSTOM_TOUR;
   $('f-custom-fields').classList.toggle('hidden', !custom);
   const customHours = parseNum($('f-custom-actual').value);
-  const base = custom ? (customHours > 0 ? customHours : 0) : (tour ? tour.hours : 0);
+  $('f-actual-field').classList.toggle('hidden', custom || !tour);
+  const actual = parseNum($('f-actual').value);
+  const base = custom ? (customHours > 0 ? customHours : 0) : (tour && actual > 0 ? actual : 0);
   const info = key ? doubleInfo(key) : { double: false, label: '' };
   const def = info.double ? base * 2 : base;
   $('f-hours').value = def > 0 ? fmtNum(def) : '';
@@ -1061,7 +1583,10 @@ function recalcHours() {
   }
   const fixedRate = tour ? normRate(tour.rate) : null;
   if (fixedRate != null) {
-    badge.innerHTML += ` <span class="pkg-rate-tag">💶 Paid at <b>${fmtNum(fixedRate)} €/h</b> for this package (not your own hourly rate)</span>`;
+    badge.innerHTML += ` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(fixedRate)} €/h</b> (last known fixed package rate).</span>`;
+  } else if(tour || custom) {
+    const normalRate=normRate(state.hourlyRate);
+    badge.innerHTML += normalRate ? ` <span class="pkg-rate-tag">💶 Saved rate: <b>${fmtNum(normalRate)} €/h</b> (last known worker rate).</span>` : ' <span class="pkg-rate-tag">⚠ A worker rate is required before saving.</span>';
   }
 }
 function updatePaidPill() {
@@ -1098,7 +1623,7 @@ function renderLog() {
         ? `<span class="e-tag">❄ ${esc(info.label)}</span>`
         : '<span class="e-tag reg">regular</span>'}</div>
       <div class="e-tour">${esc(entryTourName(e))}</div>
-      <div class="e-hours">${fmtNum(e.hours)} h</div>
+      <div class="e-hours">${fmtNum(e.hours)} payable h${payDraft[e.id] && entryRate(e,state.hourlyRate)!=null ? `<br><small>${fmtNum(payDraft[e.id].actualHours)} actual h · ×${fmtNum(payDraft[e.id].multiplier)}${payDraft[e.id].manualAdjustment ? ' · adjusted' : ''} · ${fmtNum(payDraft[e.id].rateSnapshot)} €/h saved</small>` : `<br><small>${payDraft[e.id] ? 'Pay details need review' : payUnavailable ? 'Pay details unavailable — review required' : 'Legacy: actual hours unknown; current-rate estimate'}</small>`}</div>
       <div class="e-status"><span class="chip ${isPaid ? 'paid' : 'open'}">${isPaid ? 'Paid' : 'Open'}</span></div>
       <div class="e-actions">
         <button class="mini" type="button" data-act="edit" data-id="${esc(e.id)}">Edit</button>
@@ -1209,19 +1734,12 @@ function renderIncome() {
   const earn = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
   const priced = inR.filter(x => entryRate(x, rate) != null).length;
   const unpriced = inR.length - priced;
-  $('i-total').textContent = !inR.length ? '—' : unpriced ? 'Incomplete — missing hourly rate' : eurFmt(earn);
-  const pkgPriced = inR.filter(x => pkgRate(x.tourId) != null);
+  $('i-total').textContent = !inR.length ? '—' : unpriced ? 'Incomplete — rate or pay details need review' : eurFmt(earn);
   const note = $('i-ratenote');
   if (note) {
-    if (!pkgPriced.length) note.textContent = '';
-    else {
-      const pkgSum = pkgPriced.reduce((sum, x) => sum + x.hours * pkgRate(x.tourId), 0);
-      const rates = [...new Set(pkgPriced.map(x => pkgRate(x.tourId)))].map(r => fmtNum(r) + ' \u20ac/h').join(', ');
-      note.textContent = '\u2022 ' + pkgPriced.length + ' entr' + (pkgPriced.length === 1 ? 'y' : 'ies')
-        + ' paid at the package rate (' + rates + '): ' + eurFmt(pkgSum)
-        + ' \u2014 the rest at ' + (Number.isFinite(rate) && rate > 0 ? fmtNum(rate) + ' \u20ac/h' : 'your hourly rate') + '.';
-    }
-    if (unpriced) note.textContent += ' ⚠ ' + unpriced + ' ' + (unpriced === 1 ? 'entry has' : 'entries have') + ' no hourly rate. Ask the admin to set it before relying on the income total.';
+    const legacy=inR.filter(x=>!payDraft[x.id]).length, saved=inR.filter(x=>!!payDraft[x.id] && entryRate(x,rate)!=null).length;
+    note.textContent = payUnavailable ? 'Pay details are unavailable or a previous local cache needs review; earnings are incomplete.' : saved + ' entries use saved hourly rates. ' + legacy + ' legacy entries use current-rate estimates; their actual hours are unknown.';
+    if (unpriced) note.textContent += ' ⚠ ' + unpriced + ' entries need a rate or pay-detail review; total is incomplete.';
   }
 }
 function renderPackages() {
@@ -1258,10 +1776,12 @@ function resetEntryForm() {
   $('f-hours').value = '';
   $('f-custom-name').value = '';
   $('f-custom-actual').value = '';
+  $('f-actual').value = '';
   recalcHours();
   $('f-date').focus();
 }
 function addEntry() {
+  if(!workerJournal){toast('Sync and pay details need review before new entries can be saved.');return;}
   const date = $('f-date').value;
   const tour = gTours.find(t => t.id === $('f-tour').value);
   const custom = $('f-tour').value === CUSTOM_TOUR;
@@ -1271,12 +1791,19 @@ function addEntry() {
   if (!tour && !custom) { toast('Choose a tour package first.'); return; }
   if (custom && !customName) { toast('Enter a custom package name.'); $('f-custom-name').focus(); return; }
   if (custom && !(parseNum($('f-custom-actual').value) > 0)) { toast('Enter the actual hours worked for the custom entry.'); $('f-custom-actual').focus(); return; }
+  const actual=parseNum(custom ? $('f-custom-actual').value : $('f-actual').value);
+  if (!(actual > 0)) { toast('Enter the actual hours worked.'); return; }
   if (!(h > 0)) { toast('Enter the payable hours for this day.'); return; }
   const hours = Math.round(h * 100) / 100;
   if (!Number.isFinite(hours) || !(hours > 0)) { toast('Payable hours must be at least 0.01.'); return; }
   const name = custom ? customName : tour.name;
-  state.entries.push({ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours });
-  save(); renderLog(); renderIncome();
+  const entry={ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours };
+  const rate=entryRate(entry,state.hourlyRate);
+  if (!(rate > 0)) { toast('An hourly rate is required before adding a new entry.'); return; }
+  try { payDraft[entry.id]=sidecarModule.makeMetadata(entry,{actualHours:actual,multiplier:doubleInfo(date).double?2:1,rate,payableHours:hours}); }
+  catch(e) { toast(e.message); return; }
+  state.entries.push(entry);
+  if(!save()){ renderLog(); renderIncome(); return; } renderLog(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
   toast(`Logged ${fmtNum(hours)} h on ${fmtDateLong(date)} — ${name}`);
   resetEntryForm();
@@ -1296,13 +1823,13 @@ function editDayInfo() {
   const rate = tour ? normRate(tour.rate) : null;
   $('edit-custom-field').classList.toggle('hidden', $('edit-tour').value !== CUSTOM_TOUR);
   $('edit-day-info').textContent = (info && info.double ? '❄ ' + info.label + ': check that payable hours include double pay. ' : 'Regular day. ')
-    + (rate != null ? 'Package rate: ' + fmtNum(rate) + ' €/h.' : 'Uses your normal hourly rate (unless the saved package has a fixed rate).');
+    + (editingEntry && payDraft[editingEntry.id] ? 'Saved rate: ' + fmtNum(payDraft[editingEntry.id].rateSnapshot) + ' €/h. Changing hours or multiplier will not change this rate.' : rate != null ? 'Legacy estimate at current package rate: ' + fmtNum(rate) + ' €/h. Actual hours are unknown.' : 'Legacy entry: estimate uses the current rate; actual hours are unknown.');
 }
 function openEntryEditor(id) {
   const entry = state.entries.find(e => e.id === id);
   if (!entry) return;
   closeNotePop();
-  editingEntry = { id, snapshot: JSON.stringify(entry) };
+  editingEntry = { id, snapshot: JSON.stringify(entry), metaSnapshot: JSON.stringify(payDraft[id] || null) };
   const select = $('edit-tour');
   select.innerHTML = gTours.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + (normRate(t.rate) != null ? ' — ' + fmtNum(t.rate) + ' €/h' : '') + '</option>').join('');
   if (entry.tourId && !gTours.some(t => t.id === entry.tourId)) {
@@ -1313,6 +1840,10 @@ function openEntryEditor(id) {
   $('edit-custom-name').value = !entry.tourId ? entry.tourName : '';
   $('edit-date').value = entry.date;
   $('edit-hours').value = fmtNum(entry.hours);
+  const savedPay=payDraft[entry.id];
+  $('edit-pay-details').classList.toggle('hidden',!savedPay);
+  $('edit-actual').value=savedPay ? fmtNum(savedPay.actualHours) : '';
+  $('edit-multiplier').value=savedPay ? fmtNum(savedPay.multiplier) : '';
   $('edit-note').value = entry.note || '';
   $('edit-paid-info').textContent = entryIsPaid(entry, state)
     ? 'This entry is marked Paid. Saving a change to its date, package or hours requires confirmation; the paid status will be kept.'
@@ -1328,7 +1859,7 @@ function saveEntryEditor() {
   if (!editingEntry) return;
   const entry = state.entries.find(e => e.id === editingEntry.id);
   const error = $('edit-error');
-  if (!entry || JSON.stringify(entry) !== editingEntry.snapshot) {
+  if (!entry || JSON.stringify(entry) !== editingEntry.snapshot || JSON.stringify(payDraft[editingEntry.id] || null) !== editingEntry.metaSnapshot) {
     error.textContent = 'This entry changed while editing. Cancel and open it again to avoid overwriting newer changes.'; return;
   }
   const date = $('edit-date').value, choice = $('edit-tour').value;
@@ -1342,11 +1873,20 @@ function saveEntryEditor() {
   if (!Number.isFinite(hours) || !(hours > 0)) { error.textContent = 'Enter payable hours of at least 0.01.'; return; }
   const tourId = tour ? tour.id : choice === REMOVED_TOUR ? entry.tourId : '';
   const tourName = tour ? tour.name : choice === REMOVED_TOUR ? entry.tourName : customName;
-  const paid = entryIsPaid(entry, state);
-  const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName);
+  const paid = entryIsPaid(entry, state),oldMeta=payDraft[entry.id];
+  const actual=oldMeta ? parseNum($('edit-actual').value) : null, multiplier=oldMeta ? parseNum($('edit-multiplier').value) : null;
+  if(oldMeta && (!(actual>0) || !(multiplier>0))) { error.textContent='Enter valid actual hours and a positive multiplier.'; return; }
+  const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName)
+    || (!!oldMeta && (actual!==oldMeta.actualHours || multiplier!==oldMeta.multiplier));
   if (paid && financialChange && !confirm('This entry is already marked Paid. Changing its date, package or hours may change its calculated pay. Keep it marked Paid and save the changes?')) return;
+  if(oldMeta && financialChange && !confirm('Keep the saved hourly rate and save the corrected entry and hour details?')) return;
+  const updated={...entry,date,tourId,tourName,hours,note:$('edit-note').value.trim()};
+  let nextMeta=null;
+  try { if(oldMeta) nextMeta=sidecarModule.makeMetadata(updated,{actualHours:actual,multiplier:multiplier,rate:oldMeta.rateSnapshot,payableHours:hours}); }
+  catch(e) { error.textContent=e.message; return; }
   entry.date = date; entry.tourId = tourId; entry.tourName = tourName;
   entry.hours = hours; entry.note = $('edit-note').value.trim();
+  if(nextMeta)payDraft[entry.id]=nextMeta;
   // Preserve the individual paid/open status even if crossing an older paid-up-to boundary.
   if (paid) { entry.paid = true; entry.paidExclude = false; }
   else { entry.paid = false; entry.paidExclude = !!(state.paidUpToDate && date <= state.paidUpToDate); }
@@ -1384,6 +1924,7 @@ function onLogClick(e) {
   } else if (btn.dataset.act === 'del') {
     if (!confirm(`Delete this entry?\n${fmtDateLong(entry.date)} — ${entryTourName(entry)}, ${fmtNum(entry.hours)} h`)) return;
     state.entries = state.entries.filter(x => x.id !== entry.id);
+    delete payDraft[entry.id];
     save(); renderLog(); updatePaidPill(); renderIncome();
   }
 }
@@ -1553,9 +2094,10 @@ $('pkg-list').addEventListener('touchmove', (e) => {
 $('pkg-list').addEventListener('touchend', () => tDragEnd(true), { passive: true });
 $('pkg-list').addEventListener('touchcancel', () => tDragEnd(false), { passive: true });
 function exportData() {
+  if(payUnavailable && !confirm('Pay metadata is unavailable. This backup will contain only the visible cached work records, not verified pay details. Export it anyway?'))return;
   const data = { app: 'rafi-work-hours', version: 2, exportedAt: new Date().toISOString(),
     worker: myUser ? myUser.name : null,
-    entries: state.entries, paidUpToDate: state.paidUpToDate, hourlyRate: state.hourlyRate };
+    entries: state.entries, paidUpToDate: state.paidUpToDate, hourlyRate: state.hourlyRate, payMetadata: payDraft, payMetadataUnavailable: payUnavailable };
   downloadFile('rafi-work-hours-backup-' + keyOf(new Date()) + '.json', JSON.stringify(data, null, 2), 'application/json');
   toast('Backup exported.');
 }
@@ -1568,13 +2110,27 @@ function onImport(e) {
     try {
       const data = JSON.parse(String(reader.result));
       if (!data || !Array.isArray(data.entries)) throw new Error('bad');
-      state = normalizeRecord(data);
+      if(data.payMetadataUnavailable===true)throw Error('This backup was exported without verified pay details and needs manual review.');
+      validateRecordForWrite(data);
+      const imported=normalizeRecord(data),sourceMetadata=data.payMetadata||{},metadata={};
+      if(typeof sourceMetadata!=='object'||Array.isArray(sourceMetadata))throw Error('Invalid pay metadata');
+      mergeModule.mergeRecords(imported,imported,imported); // validates unique IDs
+      for(const entry of imported.entries){
+        const saved=sourceMetadata[entry.id]||payDraft[entry.id];
+        if(!saved)continue; // genuinely legacy entries remain legacy
+        if(JSON.stringify(sidecarModule.sourceOf(entry))!==JSON.stringify(saved.source))throw Error('A backup entry does not match its saved pay details; import stopped to protect them.');
+        const verified=sidecarModule.makeMetadata(entry,{actualHours:saved.actualHours,multiplier:saved.multiplier,rate:saved.rateSnapshot,payableHours:entry.hours});
+        if(verified.manualAdjustment!==saved.manualAdjustment)throw Error('Invalid backup adjustment flag');
+        metadata[entry.id]=verified;
+      }
+      for(const id of Object.keys(sourceMetadata))if(!imported.entries.some(e=>e.id===id))throw Error('Backup has pay details without an entry.');
+      state = imported; payDraft=metadata;
       save();
       $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
       renderAll();
       toast('Backup imported.');
     } catch (err) {
-      alert('Could not import — that file does not look like a backup from this app.');
+      alert('Could not import: ' + (err.message || 'that file does not look like a backup from this app.'));
     }
   };
   reader.readAsText(file);
@@ -1629,10 +2185,7 @@ function buildReportBody(from, to) {
   const earnTotal = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
   const pkgRows = inR.filter(x => pkgRate(x.tourId) != null);
   const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
-  const rateLabel = pkgRows.length
-    ? (rate != null ? fmtNum(rate) + ' \u20ac/h, ' : '') + pkgRows.length + ' entr' + (pkgRows.length === 1 ? 'y' : 'ies')
-      + ' at its package rate'
-    : (rate != null ? fmtNum(rate) + ' \u20ac/h' : '');
+  const rateLabel = 'saved rates for new entries; current-rate estimates for legacy entries';
   const paidUntil = state.paidUpToDate;
   const paidInR = inR.filter(x => entryIsPaid(x, state));
   const paidH = paidInR.reduce((s, x) => s + x.hours, 0);
@@ -1660,7 +2213,11 @@ function buildReportBody(from, to) {
       <td>${fmtNum(x.hours)} h</td>
       <td>${info.double ? '❄ ' + esc(info.label) : 'Regular'}</td>
       <td>${isPaid ? 'Paid' : 'Open'}</td>
-      <td style="max-width:190px;word-break:break-word">${x.note ? esc(x.note) : ''}</td></tr>`;
+      <td style="max-width:190px;word-break:break-word">${x.note ? esc(x.note) : ''}</td>
+      <td>${payDraft[x.id] && entryRate(x,rate)!=null ? fmtNum(payDraft[x.id].actualHours)+' h' : 'Unknown'}</td>
+      <td>${payDraft[x.id] && entryRate(x,rate)!=null ? '×'+fmtNum(payDraft[x.id].multiplier)+(payDraft[x.id].manualAdjustment?' (adjusted)':'') : '—'}</td>
+      <td>${entryRate(x,rate)==null ? 'Needs review' : fmtNum(entryRate(x,rate))+' €/h ('+(payDraft[x.id]?'saved':'legacy estimate')+')'}</td>
+      <td>${entryRate(x,rate)==null ? 'Incomplete' : eurFmt(entryMoney(x,rate))}</td></tr>`;
   }).join('');
 
   const tours = Object.create(null);
@@ -1682,7 +2239,7 @@ function buildReportBody(from, to) {
     <tr><td>Total work hours</td><td><b>${fmtNum(total)} h</b></td></tr>
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
-    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries have no hourly rate' : eurFmt(earnTotal)}</b></td></tr>
+    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries need rate or pay-detail review' : eurFmt(earnTotal)}</b></td></tr>
     <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (paid-up-to date ' + fmtDate(paidUntil) + ', with possible individual exceptions)' : '')}</td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
@@ -1693,7 +2250,7 @@ function buildReportBody(from, to) {
   </table>` : ''}
   <h3>Day-by-day details</h3>
   <table class="rep-table">
-    <tr><th>Date</th><th>Tour package</th><th>Hours</th><th>Day type</th><th>Status</th><th>Note</th></tr>
+    <tr><th>Date</th><th>Tour package</th><th>Payable hours</th><th>Day type</th><th>Status</th><th>Note</th><th>Actual hours</th><th>Multiplier</th><th>Rate basis</th><th>Estimated pay</th></tr>
     ${dayRows}
   </table>
   <h3>Per-tour breakdown</h3>
@@ -1737,11 +2294,12 @@ function reportCSV() {
   const { from, to } = lastReport;
   const inR = state.entries.filter(x => x.date >= from && x.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
-  const lines = ['Date,Day of week,Tour package,Hours,Day type,Status,Note'];
+  const lines = ['Date,Day of week,Tour package,Payable hours,Day type,Status,Note,Actual hours,Multiplier,Manual adjustment,Rate (EUR/h),Rate basis,Estimated pay (EUR)'];
   for (const x of inR) {
     const info = doubleInfo(x.date);
     const isPaid = entryIsPaid(x, state);
-    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || ''].map(csvCell).join(','));
+    const m=payDraft[x.id],r=entryRate(x,state.hourlyRate),valid=!!m&&r!=null;
+    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || '',valid?m.actualHours:'',valid?m.multiplier:'',valid?(m.manualAdjustment?'Yes':'No'):'',r==null?'':r,r==null?'Needs review':m?'Saved rate':'Legacy estimate',r==null?'':entryMoney(x,state.hourlyRate)].map(csvCell).join(','));
   }
   const total = inR.reduce((s, x) => s + x.hours, 0);
   lines.push(['Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', ''].join(','));
@@ -1763,7 +2321,7 @@ async function downloadReportXLSX() {
   if (!lastReport) { toast('Generate the report first, then download it as Excel.'); return; }
   await downloadXLSXFor(state, lastReport.from, lastReport.to, null);
 }
-async function downloadXLSXFor(rec, from, to, title) {
+async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   let XLSX;
   try { XLSX = await loadXLSX(); } catch (e) { toast('⚠ ' + e.message); return; }
   const inR = (rec.entries || []).filter(x => x.date >= from && x.date <= to)
@@ -1777,13 +2335,13 @@ async function downloadXLSXFor(rec, from, to, title) {
   const totalH = inR.reduce((s, x) => s + x.hours, 0);
   const dblH = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const paidH = inR.filter(x => entryIsPaid(x, rec)).reduce((s, x) => s + x.hours, 0);
-  const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
-  const totalE = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+  const unpriced = inR.filter(x => entryRate(x, rate, metadata) == null).length;
+  const totalE = inR.reduce((sum, x) => sum + entryMoney(x, rate, metadata), 0);
 
   // ---- Sheet 1: Work Log
   const ws = {};
   const put = (c, r, cell) => { ws[c + r] = cell; };
-  ['Date', 'Day', 'Tour package', 'Hours', 'Day type', 'Double?', 'Status', 'Note', 'Rate (€/h)', 'Earnings (€)']
+  ['Date', 'Day', 'Tour package', 'Payable hours', 'Day type', 'Double?', 'Status', 'Note', 'Rate (€/h)', 'Estimated earnings (€)', 'Actual hours', 'Multiplier', 'Manual adjustment', 'Rate basis']
     .forEach((h, i) => put(XCOL(i), 1, { t: 's', v: h }));
   inR.forEach((x, i) => {
     const r = i + 2;
@@ -1798,9 +2356,12 @@ async function downloadXLSXFor(rec, from, to, title) {
     put('F', r, { t: 's', v: info.double ? 'Yes' : 'No' });
     put('G', r, { t: 's', v: isPaid ? 'Paid' : 'Open' });
     put('H', r, { t: 's', v: x.note || '' });
-    const rRate = entryRate(x, rate);                       // package rate first, else the worker's
+    const rRate = entryRate(x, rate, metadata);                       // package rate first, else the worker's
     if (rRate != null) put('I', r, { t: 'n', v: rRate });
-    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate), z: '#,##0.00' });
+    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate, metadata), z: '#,##0.00' });
+    const m=metadata && metadata[x.id],valid=!!m&&rRate!=null;
+    if(valid){put('K',r,{t:'n',v:m.actualHours});put('L',r,{t:'n',v:m.multiplier});put('M',r,{t:'s',v:m.manualAdjustment?'Yes':'No'});}
+    put('N',r,{t:'s',v:rRate==null?'Needs review':m?'Saved rate':'Legacy estimate'});
   });
   put('A', tRow, { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' });
   put('D', tRow, { t: 'n', f: n ? 'SUM(D2:D' + lastRow + ')' : '0', v: Math.round(totalH * 100) / 100 });
@@ -1817,8 +2378,8 @@ async function downloadXLSXFor(rec, from, to, title) {
   setV('Open (unpaid) hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Open",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - paidH) * 100) / 100 });
   if (rate != null) setV('Hourly rate (€/h)', { t: 'n', v: rate });
   setV('Estimated earnings (€) (sum of column J)', { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE, z: '#,##0.00' });
-  ws['!ref'] = 'A1:J' + Math.max(vr, tRow);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 9 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }];
+  ws['!ref'] = 'A1:N' + Math.max(vr, tRow);
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }, {wch:14}, {wch:12}, {wch:18}, {wch:20}];
 
   // ---- Sheet 2: Monthly
   const ms = {};
@@ -1839,8 +2400,8 @@ async function downloadXLSXFor(rec, from, to, title) {
     const inM = inR.filter(x => { const q = parseKey(x.date); return q.getFullYear() === y && q.getMonth() + 1 === m; });
     const mDays = new Set(inM.map(x => x.date)).size;
     const mDbl = inM.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
-    const mE = inM.reduce((sum, x) => sum + entryMoney(x, rate), 0);
-    ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y + (inM.some(x => entryRate(x, rate) == null) ? ' (earnings incomplete)' : '') };
+    const mE = inM.reduce((sum, x) => sum + entryMoney(x, rate, metadata), 0);
+    ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y + (inM.some(x => entryRate(x, rate, metadata) == null) ? ' (earnings incomplete)' : '') };
     ms['B' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '/COUNTIF(' + AR + ',' + AR + '))' : '0', v: mDays };
     ms['C' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + DR + ')' : '0', v: Math.round(inM.reduce((s, x) => s + x.hours, 0) * 100) / 100 };
     ms['D' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*(' + FR + '="Yes")*' + DR + ')' : '0', v: Math.round(mDbl * 100) / 100 };
@@ -1871,7 +2432,7 @@ async function downloadXLSXFor(rec, from, to, title) {
     '   Row "TOTAL" and the block below it are all live formulas (SUM / SUMIF / COUNT) over the table above.',
     '2. Sheet "Monthly" sums the Work Log per month with SUMPRODUCT over real dates — every figure can be traced back.',
     '3. Paid/Open (column G) reflects individual paid marks and the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), including any open exceptions.',
-    '4. Earnings are estimates using the current hourly rate (' + (rate != null ? rate + ' €/h' : 'no rate set') + ').',
+    '4. Earnings are estimates. New entries use saved rates; legacy entries use current rates and have unknown actual hours. Check column N for each basis.',
     '',
     'No cell needs any input — just read the formulas (shown in the formula bar) and compare with the app.'
   ];
@@ -1974,14 +2535,23 @@ function userByName(name) {
 
 /* ---------- shared record sync (GitHub repo mdraficode/rafi-work-hours) ---------- */
 let cloudBusy = false, cloudTimer = null;
+let adminToursBase=null, adminToursSaving=false, adminToursQueued=false, adminToursBlocked=false;
+const toursSignature=ts=>JSON.stringify((ts||[]).map(t=>({id:String(t.id),name:String(t.name),hours:Math.max(0,Number(t.hours)||0),rate:normRate(t.rate)})));
 let isAdmin = false;
 function ghToken() { try { return localStorage.getItem(GH_TOKEN_KEY) || null; } catch (e) { return null; } }
 function setCloudStatus(s) {
   const c = $('cloud-pill');
   if (!c) return;
+  if (unsavedMemory && s !== 'off') { c.textContent = '⚠ Unsaved on this tab — export backup'; c.className = 'pill cloud warn'; return; }
+  if (isAdmin && adminToursBlocked && s !== 'off') { c.textContent = '⚠ Package changes need review'; c.className = 'pill cloud warn'; return; }
+  if (payUnavailable && !isAdmin && s !== 'off') { c.textContent = '⚠ Pay details or local cache need review'; c.className = 'pill cloud warn'; return; }
+  if((latestSyncConflict || latestRateReview) && s !== 'off')s='conflict';
+  else if(s==='synced' && !isAdmin && workerJournal && workerJournal.dirty)s='pending';
   if (s === 'synced') { c.textContent = '☁️ Saved'; c.className = 'pill cloud ok'; }
   else if (s === 'saving') { c.textContent = '☁️ Saving…'; c.className = 'pill cloud'; }
+  else if (s === 'pending') { c.textContent = '☁️ Unsynced changes'; c.className = 'pill cloud warn'; }
   else if (s === 'warn') { c.textContent = '⚠ Sync error'; c.className = 'pill cloud warn'; }
+  else if (s === 'conflict') { c.textContent = '⚠ Review sync conflict'; c.className = 'pill cloud warn'; }
   else { c.textContent = '☁️ Cloud'; c.className = 'pill cloud'; }
 }
 function renderGhUi() {
@@ -2052,7 +2622,9 @@ function baseFile(raw) {
 async function writeCloud(mutateFn, message) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { sha, file } = await fetchCloud();
-    const base = baseFile(file);
+    if(!file || !sha)throw Error('Shared record is missing; write stopped to protect data.');
+    const base = isV1(file) ? baseFile(file) : JSON.parse(JSON.stringify(file));
+    if(!Array.isArray(base.users)||!Array.isArray(base.tours)||!base.records||typeof base.records!=='object')throw Error('Shared record is invalid; write stopped.');
     mutateFn(base);
     base.updatedAt = new Date().toISOString();
     const put = await ghFetch('contents/' + GH_FILE, {
@@ -2067,81 +2639,200 @@ async function writeCloud(mutateFn, message) {
     });
     if (put.status === 409) continue;
     if (!put.ok) throw new Error('save failed (HTTP ' + put.status + ')');
-    gData = base;
+    gData = baseFile(base);
     return 'ok';
   }
   throw new Error('Could not save — the record is being changed at the same time. Please try again.');
 }
-function myRecordMutator() {
-  return (base) => {
-    const theirs = base.records[myUser.id];
-    if (!theirs || (state.updatedAt || '') >= (normalizeRecord(theirs).updatedAt || '')) {
-      base.records[myUser.id] = JSON.parse(JSON.stringify(state));
-    } else {
-      state = normalizeRecord(theirs);
-      writeCache();
-    }
+function workerSyncAdapter(userId) {
+  const request=async(method,path,body)=>{
+    const r=await ghFetch(path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    let value=null; try{value=await r.json();}catch(e){}
+    return {status:r.status,body:value};
+  };
+  const api=new gitModule.GitAtomicAdapter(request);
+  api.decode=fromB64;
+  return {
+    getFile(){return this.latest || null;},
+    async readSnapshot(){
+      const v=await api.readSnapshot();
+      this.latest=v.records;
+      if(v.records.records[userId]){
+        const raw=v.records.records[userId];validateRecordForWrite(raw);
+        v.records.records[userId]=normalizeRecord(raw);
+      }
+      return v;
+    },
+    commit:(head,files)=>api.commit(head,files)
   };
 }
-async function pushToCloud() {
-  if (!ghToken() || !myUser) return;
-  if (typeof fetch === 'undefined') { setCloudStatus('warn'); return; }
-  if (cloudBusy) { cloudTimer = setTimeout(pushToCloud, 2000); return; }
-  cloudBusy = true;
-  setCloudStatus('saving');
-  try {
-    await writeCloud(myRecordMutator());
-    setCloudStatus('synced');
-  } catch (e) {
-    setCloudStatus('warn');
+function renderSyncConflict(result) {
+  latestSyncConflict=result;
+  if(result.conflicts.some(c=>c.type==='orphan-pay')){
+    $('sync-conflict-list').textContent='Saved pay details exist for an entry missing from both copies. No changes were saved. Manual recovery from a backup or earlier repository revision is required.';
+    $('sync-conflict-error').textContent='';$('sync-conflict-apply').disabled=true;
+    const d=$('sync-conflict-dialog');if(!d.open&&typeof d.showModal==='function')d.showModal();else if(!d.open)d.setAttribute('open','');return;
   }
-  cloudBusy = false;
+  const groups=new Map();
+  result.conflicts.forEach(c=>{const key=c.type==='record-field'?'record-field:'+c.id:'entry:'+c.id; if(!groups.has(key))groups.set(key,c);});
+  const describe=(record,meta,id)=>{const e=record.entries.find(x=>x.id===id);if(!e)return 'Deleted';const m=meta[id];const extra=Object.fromEntries(Object.entries(e).filter(([k])=>!['id','date','tourId','tourName','hours','note','paid','paidExclude'].includes(k)));return ['ID '+e.id,e.date,e.tourName,fmtNum(e.hours)+' payable h',e.note?'Note: '+e.note:'',e.paid?'Individually paid':e.paidExclude?'Open exception':'Not individually marked paid',m?fmtNum(m.actualHours)+' actual h · ×'+fmtNum(m.multiplier)+(m.manualAdjustment?' · adjusted':'')+' · saved '+fmtNum(m.rateSnapshot)+' €/h':'Legacy or missing pay details',Object.keys(extra).length?'Additional fields: '+JSON.stringify(extra):''].filter(Boolean).join(' · ');};
+  $('sync-conflict-list').innerHTML=[...groups].map(([key,c],i)=>{
+    const local=c.type==='record-field'?String(result.localAtDetection[c.id]):describe(result.localAtDetection,result.localMetaAtDetection,c.id);
+    const remote=c.type==='record-field'?String(result.remote[c.id]):describe(result.remote,result.remoteMeta,c.id);
+    return '<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(c.type==='record-field'?c.id:'Work entry and pay details')+'</legend>'+
+      '<label style="display:block"><input type="radio" name="sync-choice-'+i+'" value="local"> This device: '+esc(local)+'</label>'+
+      '<label style="display:block"><input type="radio" name="sync-choice-'+i+'" value="remote"> Shared record: '+esc(remote)+'</label></fieldset>';
+  }).join('');
+  result.choiceKeys=[...groups.keys()];
+  $('sync-conflict-error').textContent=''; $('sync-conflict-apply').disabled=false;
+  const d=$('sync-conflict-dialog');if(!d.open&&typeof d.showModal==='function')d.showModal();else if(!d.open)d.setAttribute('open','');
+}
+function renderRateReview(result){
+  latestRateReview=result;
+  $('rate-review-list').innerHTML=result.reviews.map((r,i)=>'<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(r.entry.date+' · '+r.entry.tourName)+'</legend>'+
+    '<label style="display:block"><input type="radio" name="rate-review-choice-'+i+'" value="saved"> Keep last-known rate: '+esc(fmtNum(r.savedRate))+' €/h</label>'+
+    '<label style="display:block"><input type="radio" name="rate-review-choice-'+i+'" value="current" '+(r.currentRate==null?'disabled':'')+'> Use current shared rate: '+(r.currentRate==null?'unavailable':esc(fmtNum(r.currentRate))+' €/h')+'</label></fieldset>').join('');
+  $('rate-review-error').textContent='';const d=$('rate-review-dialog');if(!d.open&&typeof d.showModal==='function')d.showModal();else if(!d.open)d.setAttribute('open','');
+}
+$('rate-review-later').addEventListener('click',()=>{const d=$('rate-review-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');});
+$('rate-review-apply').addEventListener('click',()=>{
+ if(!workerJournal||!latestRateReview)return;
+ try{
+  const choices={};latestRateReview.reviews.forEach((r,i)=>{const v=document.querySelector('input[name="rate-review-choice-'+i+'"]:checked');if(v)choices[r.id]=v.value;});
+  workerJournal.resolveRates(latestRateReview,choices);payDraft=workerJournal.snapshot.localMeta;latestRateReview=null;renderLog();renderIncome();
+  const d=$('rate-review-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');setCloudStatus('saving');scheduleCloudPush();
+ }catch(e){
+  if(/Local draft changed/.test(e.message)){latestRateReview=null;const d=$('rate-review-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');toast('Changes updated; reviewing the latest rates.');scheduleCloudPush();}
+  else $('rate-review-error').textContent=e.message;
+ }
+});
+function renderMigration(){
+  if(!pendingMigration)return;
+  const m=pendingMigration,local=new Map(m.local.entries.map(e=>[e.id,e])),remote=new Map(m.remote.entries.map(e=>[e.id,e]));
+  const groups=[];
+  for(const id of new Set([...remote.keys(),...local.keys()])){
+    const a=local.get(id)||null,b=remote.get(id)||null;
+    if(JSON.stringify(a)!==JSON.stringify(b))groups.push({type:'entry',id,local:a,remote:b});
+  }
+  for(const id of ['paidUpToDate','hourlyRate'])if(m.local[id]!==m.remote[id])groups.push({type:'record-field',id,local:m.local[id],remote:m.remote[id]});
+  m.groups=groups;
+  const describe=(value,type)=>{
+    if(value===null)return type==='entry'?'Not in this copy':'Not set';
+    if(type!=='entry')return String(value);
+    const extra=Object.fromEntries(Object.entries(value).filter(([k])=>!['id','date','tourId','tourName','hours','note','paid','paidExclude'].includes(k)));
+    return ['ID '+value.id,value.date,value.tourName,fmtNum(value.hours)+' payable h',value.note?'Note: '+value.note:'',value.paid?'Individually paid':'Not individually marked paid',value.paidExclude?'Open exception':'',Object.keys(extra).length?'Additional fields: '+JSON.stringify(extra):''].filter(Boolean).join(' · ');
+  };
+  $('migration-list').innerHTML=groups.length?groups.map((c,i)=>'<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(c.type==='entry'?'Work entry':c.id==='hourlyRate'?'Worker hourly rate':'Paid-up-to date')+'</legend>'+
+    '<label style="display:block"><input type="radio" name="migration-choice-'+i+'" value="local"> Previous device copy: '+esc(describe(c.local,c.type))+'</label>'+
+    '<label style="display:block"><input type="radio" name="migration-choice-'+i+'" value="remote"> Shared record: '+esc(describe(c.remote,c.type))+'</label></fieldset>').join(''):'<p>Only the entry order differs. Apply to keep the shared order.</p>';
+  $('migration-error').textContent='';const d=$('migration-dialog');if(!d.open&&typeof d.showModal==='function')d.showModal();else if(!d.open)d.setAttribute('open','');
+}
+$('migration-later').addEventListener('click',()=>{const d=$('migration-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');});
+$('migration-apply').addEventListener('click',()=>{
+ const m=pendingMigration;if(!m||!myUser||myUser.id!==m.userId)return;
+ try {
+  if(unsavedMemory)throw Error('This tab has additional unsaved changes. Export a backup before reviewing again.');
+  if(localStorage.getItem(CACHE_PREFIX+m.userId)!==m.cacheRaw)throw Error('The old device copy changed in another tab; export it and reload before reviewing.');
+  const desired=JSON.parse(JSON.stringify(m.remote)),metadata=JSON.parse(JSON.stringify(m.metadata));
+  m.groups.forEach((c,i)=>{
+    const selected=document.querySelector('input[name="migration-choice-'+i+'"]:checked');if(!selected)throw Error('Choose a version for every difference.');
+    const chosen=c[selected.value];
+    if(c.type==='record-field'){desired[c.id]=chosen;return;}
+    const ix=desired.entries.findIndex(e=>e.id===c.id);if(ix>=0)desired.entries.splice(ix,1);
+    if(chosen){
+      if(metadata[c.id] && JSON.stringify(sidecarModule.sourceOf(chosen))!==JSON.stringify(metadata[c.id].source))throw Error('That device entry conflicts with saved pay details. Choose the shared entry or request manual recovery.');
+      desired.entries.push(JSON.parse(JSON.stringify(chosen)));
+    }else delete metadata[c.id];
+  });
+  m.journal.initializeWithDraft(m.remote,m.metadata,desired,metadata);
+  workerJournal=m.journal;state=normalizeRecord(desired);payDraft=metadata;payUnavailable=false;pendingMigration=null;
+  writeCache();renderAll();$('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+  const d=$('migration-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');
+  setCloudStatus('saving');scheduleCloudPush();
+ }catch(e){$('migration-error').textContent=e.message;}
+});
+$('sync-conflict-later').addEventListener('click', () => { const d=$('sync-conflict-dialog'); if (typeof d.close === 'function' && d.open) d.close(); else d.removeAttribute('open'); });
+$('sync-conflict-apply').addEventListener('click', () => {
+  if (!workerJournal || !latestSyncConflict) return;
+  try {
+    const choices = {};
+    latestSyncConflict.choiceKeys.forEach((key,i) => { const el=document.querySelector('input[name="sync-choice-'+i+'"]:checked'); if(el) choices[key]=el.value; });
+    workerJournal.resolve(latestSyncConflict, choices);
+    state=normalizeRecord(workerJournal.snapshot.local); payDraft=workerJournal.snapshot.localMeta; writeCache(); renderAll();
+    latestSyncConflict=null;
+    const d=$('sync-conflict-dialog'); if (typeof d.close === 'function' && d.open) d.close(); else d.removeAttribute('open');
+    setCloudStatus('saving'); scheduleCloudPush();
+  } catch(e) {
+    if(/Local draft changed/.test(e.message)){latestSyncConflict=null;const d=$('sync-conflict-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');toast('Changes updated; reviewing the latest version.');scheduleCloudPush();}
+    else $('sync-conflict-error').textContent=e.message;
+  }
+});
+$('cloud-pill').addEventListener('click', () => { if(latestSyncConflict) renderSyncConflict(latestSyncConflict); else if(latestRateReview) renderRateReview(latestRateReview); else if(pendingMigration) renderMigration(); });
+async function pushToCloud() {
+  if (!ghToken() || !myUser || !workerJournal || unsavedMemory || latestRateReview) return;
+  if (cloudBusy) { cloudTimer=setTimeout(pushToCloud,2000); return; }
+  const userId=myUser.id, journal=workerJournal;
+  cloudBusy=true; setCloudStatus('saving');
+  try {
+    const adapter=workerSyncAdapter(userId);
+    const out=await journal.sync(adapter);
+    if (!myUser || myUser.id!==userId || workerJournal!==journal || unsavedMemory) return;
+    const fresh=adapter.getFile();
+    if(fresh) { gData=baseFile(fresh); const changed=JSON.stringify(gTours)!==JSON.stringify(gData.tours); gTours=gData.tours.slice(); if(changed)fillTourSelect(); cacheOfflineProfile(myUser); }
+    if (out.status==='conflict') { setCloudStatus('conflict'); renderSyncConflict(out); }
+    else if (out.status==='rate-review') { setCloudStatus('conflict'); renderRateReview(out); }
+    else if (out.status==='worker-deleted') { setCloudStatus('warn'); toast('Worker account no longer exists; local changes are preserved.'); }
+    else if (out.status==='retry') { setCloudStatus('warn'); }
+    else {
+      state=normalizeRecord(journal.snapshot.local); payDraft=journal.snapshot.localMeta; writeCache();
+      $('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+      renderLog(); renderIncome(); updatePaidPill();
+      if(lastReport) $('report-area').innerHTML=`<div class="report">${buildReportBody(lastReport.from,lastReport.to)}</div>`;
+      setCloudStatus(out.status==='synced'?'synced':'saving');
+      if(out.status==='pending')scheduleCloudPush();
+    }
+  } catch(e) { if(myUser && myUser.id===userId)setCloudStatus('warn'); }
+  finally { cloudBusy=false; }
 }
 function scheduleCloudPush() {
   if (!myUser) return;
   clearTimeout(cloudTimer);
-  cloudTimer = setTimeout(pushToCloud, 1200);
+  cloudTimer=setTimeout(pushToCloud,1200);
 }
-async function cloudSync() {
-  if (!myUser) return;
-  if (typeof fetch === 'undefined') { setCloudStatus('warn'); return; }
-  setCloudStatus('saving');
-  try {
-    const { file } = await fetchCloud();
-    if (file) {
-      gData = isV1(file) ? virtualFileFromV1(file) : normalizeFile(file);
-      const toursChanged = JSON.stringify(gData.tours) !== JSON.stringify(gTours);
-      gTours = gData.tours.slice();
-      const theirs = gData.records[myUser.id] ? normalizeRecord(gData.records[myUser.id]) : null;
-      let adopted = false;
-      if (theirs && (theirs.updatedAt || '') > (state.updatedAt || '')) {
-        state = theirs;
-        adopted = true;
-        writeCache();
-        $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
-      }
-      if (toursChanged || adopted) {
-        fillTourSelect(); renderAll();
-        if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-      }
-    }
-    setCloudStatus('synced');
-  } catch (e) {
-    setCloudStatus('warn');
-  }
-}
+async function cloudSync() { if (myUser && !latestSyncConflict && !latestRateReview) await pushToCloud(); }
+window.addEventListener('online', () => { if(myUser && workerJournal && workerJournal.dirty && !latestSyncConflict && !latestRateReview) scheduleCloudPush(); });
 async function adminTick() {
   if (!isAdmin || typeof fetch === 'undefined') return;
   try {
-    const { file } = await fetchCloud();
-    if (file) { gData = isV1(file) ? virtualFileFromV1(file) : normalizeFile(file); renderWorkers(); }
-  } catch (e) {}
+    const snap=await workerSyncAdapter(null).readSnapshot();
+    if(!isAdmin)return;
+    const ledger=snap.ledger||{version:1,workers:{}};
+    if(ledger.version!==1||!ledger.workers)throw Error('Invalid pay ledger');
+    adminLedger=ledger; gData=baseFile(snap.records);
+    const editing=document.activeElement && document.activeElement.closest && document.activeElement.closest('#pkg-list, .pkg-add');
+    if(!adminToursSaving && !adminToursBlocked && !editing && toursSignature(gTours)===adminToursBase){gTours=gData.tours.slice();adminToursBase=toursSignature(gTours);renderPackages();}
+    renderWorkers(); setCloudStatus('synced');
+  } catch (e) { adminLedger=null; if(isAdmin){setCloudStatus('warn');renderWorkers();} }
 }
-function saveTours(msg) {
+async function saveTours(msg) {
   if (!isAdmin) { toast('Only the admin can change tour packages.'); return; }
-  writeCloud((base) => { base.tours = gTours.map(t => ({ ...t })); }, msg || 'chore: update tour packages')
-    .then(() => setCloudStatus('synced'))
-    .catch(() => setCloudStatus('warn'));
+  if(adminToursBlocked){toast('Package changes need review; they have not been saved.');return;}
+  adminToursQueued=true;if(adminToursSaving)return;
+  adminToursSaving=true;setCloudStatus('saving');
+  try{
+    while(adminToursQueued && isAdmin){
+      adminToursQueued=false;
+      const desired=JSON.parse(JSON.stringify(gTours)),expected=adminToursBase;
+      await writeCloud((base) => {
+        if(toursSignature(base.tours)!==expected)throw Error('The shared package list changed; your package changes have not been saved. Review them before reloading.');
+        const old=new Map(base.tours.map(t=>[String(t.id),t]));base.tours=desired.map(t=>({ ...(old.get(String(t.id))||{}),...t }));
+      }, msg || 'chore: update tour packages');
+      adminToursBase=toursSignature(desired);
+      if(toursSignature(gTours)!==adminToursBase)adminToursQueued=true;
+    }
+    setCloudStatus('synced');
+  }catch(e){adminToursBlocked=true;adminToursQueued=false;setCloudStatus('warn');toast(e.message||'Package changes were not saved.');}
+  finally{adminToursSaving=false;}
 }
 async function verifyToken() {
   const res = await ghFetch('', { method: 'GET' });
@@ -2208,9 +2899,33 @@ async function enterApp(user, freshFile) {
   isAdmin = false;
   if (freshFile) gData = freshFile;
   gTours = (gData && Array.isArray(gData.tours) && gData.tours.length) ? gData.tours.slice() : DEFAULT_TOURS.map(t => ({ ...t }));
+  cacheOfflineProfile(user);
+  pendingMigration=null;
   const rec = (gData && gData.records[user.id]) ? normalizeRecord(gData.records[user.id]) : (loadCache(user.id) || emptyRecord());
-  state = rec;
-  writeCache();
+  try {
+    workerJournal = new atomicModule.AtomicWorkerJournal(localStorage,user.id);
+    if (!workerJournal.snapshot) {
+      const previous=loadCache(user.id),cacheRaw=localStorage.getItem(CACHE_PREFIX+user.id);
+      const current=await workerSyncAdapter(user.id).readSnapshot();
+      if(!current.records.records[user.id]) throw Error('Worker missing');
+      const ledger=current.ledger||{version:1,workers:{}};
+      if(ledger.version!==1 || !ledger.workers)throw Error('Invalid pay ledger');
+      const remote=current.records.records[user.id],metadata=ledger.workers[user.id]?.entries||{};
+      const check=payMergeModule.mergePayLedger(remote,remote,remote,metadata,metadata,metadata);
+      if(check.conflicts.length)throw Error('Shared pay details need manual recovery before opening.');
+      if(previous){
+        const comparable=x=>JSON.stringify({...normalizeRecord(x),updatedAt:null});
+        if(comparable(previous)!==comparable(remote)){
+          pendingMigration={userId:user.id,journal:workerJournal,cacheRaw,local:previous,remote,metadata};
+          throw Error('Previous local data differs from the shared record; review is required before upgrading.');
+        }
+      }
+      workerJournal.initialize(remote,metadata);
+    }
+    state = normalizeRecord(workerJournal.snapshot.local); payDraft=workerJournal.snapshot.localMeta; payUnavailable=false;
+  } catch(e) { workerJournal=null; state=loadCache(user.id)||rec; payDraft={}; payUnavailable=true; }
+  latestSyncConflict=null;latestRateReview=null;
+  if(workerJournal)writeCache();
   try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
   $('app-title').textContent = user.name + "'s Work Record";
   document.title = user.name + "'s Work Record";
@@ -2236,16 +2951,18 @@ async function enterApp(user, freshFile) {
   fillTourSelect();
   renderAll();
   applyTheme(initialTheme());
-  setCloudStatus(ghToken() ? 'synced' : 'off');
-  cloudSync();
+  setCloudStatus(!workerJournal ? 'warn' : ghToken() ? 'saving' : 'off');
+  if(pendingMigration)renderMigration(); else cloudSync();
 }
 function enterAdmin() {
+  adminLedger=null;
   myUser = null;
   isAdmin = true;
   state = emptyRecord();
   // Admin can open directly, without a worker session ever having populated gTours.
   // Always use the freshly fetched shared list before displaying or editing packages.
   gTours = (gData && Array.isArray(gData.tours)) ? gData.tours.map(t => ({ ...t })) : [];
+  adminToursBase=toursSignature(gTours);adminToursSaving=false;adminToursQueued=false;adminToursBlocked=false;
   renderPackages();
   try { localStorage.setItem(SESSION_KEY, 'admin'); } catch (e) {}
   $('app-title').textContent = 'Admin Panel';
@@ -2257,16 +2974,18 @@ function enterAdmin() {
   $('admin-notice').classList.toggle('hidden', !(gData && gData.admin && gData.admin.mustChange));
   renderWorkers();
   applyTheme(initialTheme());
-  setCloudStatus(ghToken() ? 'synced' : 'off');
+  setCloudStatus(ghToken() ? 'saving' : 'off');
+  adminTick();
   const g = $('gate'), a = $('app');
   g.classList.add('hidden');
   a.classList.remove('hidden');
 }
 function logout() {
+  if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
   const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
   if (nm && !confirm('Log out of ' + nm + '?')) return;
   closeEntryEditor();
-  myUser = null; isAdmin = false; selectedWorkerId = null;
+  myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
   $('main-tabs').classList.remove('hidden');
@@ -2381,6 +3100,23 @@ async function connectGateKey() {
     msg.textContent = '⚠ ' + e.message;
   }
 }
+function cacheOfflineProfile(user){
+  if(!user || !user.id || !user.name)return;
+  try {localStorage.setItem('work-hours-offline-profile:'+user.id,JSON.stringify({id:user.id,name:user.name,tours:gTours}));}catch(e){}
+}
+async function restoreOfflineSession(){
+  try {
+    const id=localStorage.getItem(SESSION_KEY);
+    if(!id||id==='admin')return false;
+    const p=JSON.parse(localStorage.getItem('work-hours-offline-profile:'+id)||'null');
+    if(!p||p.id!==id||!p.name||!Array.isArray(p.tours))return false;
+    const j=new atomicModule.AtomicWorkerJournal(localStorage,id);
+    if(!j.snapshot)return false;
+    const user={id:p.id,name:p.name,role:'worker'};
+    const cached={version:2,users:[user],tours:p.tours,records:{[id]:j.snapshot.local}};
+    await enterApp(user,cached);setCloudStatus('warn');return true;
+  }catch(e){return false;}
+}
 async function boot() {
   if (!ghToken()) { showGate('token'); return; }
   // Do not flash the login page before we know whether this device's key is valid.
@@ -2411,6 +3147,7 @@ async function boot() {
       $('gate-key-back').classList.add('hidden');
       $('gate-key-msg').textContent = 'Your saved app key is no longer accepted or cannot access the shared record. Enter a valid app key to continue.';
     } else {
+      if(await restoreOfflineSession())return;
       showGate('login');
       gateErr('Could not reach the shared record: ' + e.message + ' — check your connection and try again.');
     }
@@ -2598,14 +3335,19 @@ async function saveAdminPassword() {
 
 /* ---------- workers panel (admin) ---------- */
 let selectedWorkerId = null;
-function workerStats(rec, rate) {
+function ledgerHasOrphans(rec, metadata) {
+  if(!metadata)return false;
+  const ids=new Set(rec.entries.map(e=>e.id));return Object.keys(metadata).some(id=>!ids.has(id));
+}
+function workerStats(rec, rate, metadata) {
+  if(ledgerHasOrphans(rec,metadata))metadata=null;
   const totalHours = rec.entries.reduce((s, e) => s + e.hours, 0);
   const paidE = rec.entries.filter(e => entryIsPaid(e, rec));
   const openE = rec.entries.filter(e => !entryIsPaid(e, rec));
   const paidHours = paidE.reduce((s, e) => s + e.hours, 0);
-  const hasRate = rate != null || rec.entries.some(e => entryRate(e, rate) != null);
-  const paid = hasRate && paidE.every(e => entryRate(e, rate) != null) ? moneyFor(paidE, rate) : null;
-  const unpaid = hasRate && openE.every(e => entryRate(e, rate) != null) ? moneyFor(openE, rate) : null;
+  const hasRate = rate != null || rec.entries.some(e => entryRate(e, rate, metadata) != null);
+  const paid = hasRate && paidE.every(e => entryRate(e, rate, metadata) != null) ? moneyFor(paidE, rate, metadata) : null;
+  const unpaid = hasRate && openE.every(e => entryRate(e, rate, metadata) != null) ? moneyFor(openE, rate, metadata) : null;
   const last = rec.entries.length ? rec.entries.map(e => e.date).sort().pop() : null;
   return { totalHours, paidHours, paid, unpaid, last, count: rec.entries.length };
 }
@@ -2615,11 +3357,12 @@ function renderWorkers() {
   let totH = 0, totPaid = 0, totUnpaid = 0, missingRates = 0;
   const rows = users.map(u => {
     const rec = gData.records[u.id] ? normalizeRecord(gData.records[u.id]) : emptyRecord();
-    const st = workerStats(rec, rec.hourlyRate);
+    const metadata=adminLedger ? (adminLedger.workers[u.id]?.entries || {}) : null;
+    const st = workerStats(rec, rec.hourlyRate, metadata);
     totH += st.totalHours;
     if (st.paid != null) totPaid += st.paid;
     if (st.unpaid != null) totUnpaid += st.unpaid;
-    if (rec.entries.some(e => entryRate(e, rec.hourlyRate) == null)) missingRates++;
+    if (ledgerHasOrphans(rec,metadata) || rec.entries.some(e => entryRate(e, rec.hourlyRate, metadata) == null)) missingRates++;
     return '<div class="worker-row" data-wid="' + u.id + '">' +
       '<div><span class="wname">' + esc(u.name) + '</span> <span class="hint">· worker</span>' +
       '<div class="wstats"><span><b>' + fmtNum(st.totalHours) + ' h</b> total</span><span>' + st.count + ' entries</span>' +
@@ -2639,9 +3382,11 @@ function renderWorkers() {
   }
 }
 function renderWorkerDetail(u, rec) {
-  const st = workerStats(rec, rec.hourlyRate);
+  const metadata=adminLedger ? (adminLedger.workers[u.id]?.entries || {}) : null;
+  const st = workerStats(rec, rec.hourlyRate, metadata);
   $('wd-name').textContent = u.name + ' — work history';
   $('wd-stats').innerHTML =
+    (ledgerHasOrphans(rec,metadata) ? '<p class="hint err">Pay details exist for a missing entry. Review and recovery are required; earnings are incomplete.</p>' : '') +
     '<div class="wd-stat"><div class="hint">Total hours</div><b>' + fmtNum(st.totalHours) + ' h</b></div>' +
     '<div class="wd-stat"><div class="hint">Entries</div><b>' + st.count + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Hourly rate</div><b>' + (rec.hourlyRate != null ? fmtNum(rec.hourlyRate) + ' €/h' : '—') + '</b></div>' +
@@ -2661,7 +3406,7 @@ function renderWorkerDetail(u, rec) {
     const dbl = doubleInfo(e.date).double;
     return '<div class="entry' + (paid ? ' paid' : '') + '" data-work-id="' + esc(e.id) + '" style="display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;padding:8px 34px 8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px">' +
       '<b>' + fmtDate(e.date) + '</b><span><span class="wd-tour-name">' + esc(entryTourName(e)) + '</span>' + (dbl ? ' <span class="hint">❄</span>' : '') + '</span>' +
-      '<b>' + fmtNum(e.hours) + ' h · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
+      '<b>' + fmtNum(e.hours) + ' payable h · ' + (metadata&&metadata[e.id]&&entryRate(e,rec.hourlyRate,metadata)!=null ? fmtNum(metadata[e.id].actualHours)+' actual h · ×'+fmtNum(metadata[e.id].multiplier)+' · saved rate' : metadata===null?'pay details unavailable':metadata[e.id]?'pay details need review':'legacy estimate; actual unknown') + ' · ' + (paid ? 'Paid' : 'Open') + '</b><button class="mini danger" data-wdel="' + e.id + '" type="button">✕</button>' +
       '<button class="note-btn' + (e.note ? ' has' : '') + '" type="button" data-note="' + e.id + '" title="' + (e.note ? 'View note' : 'Add a note') + '">📝</button>' +
       '<div class="note-pop hidden" data-pop="' + e.id + '"></div></div>';
   }).join('');
@@ -2688,20 +3433,28 @@ function selectWorker(id) {
   const el = $('worker-detail');
   if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function workerDetailSave(mutate, message, afterMsg) {
-  const u = gData.users.find(x => x.id === selectedWorkerId);
-  if (!u) return;
-  const rec = normalizeRecord(gData.records[u.id] || {});
-  mutate(rec);
-  rec.updatedAt = new Date().toISOString();
-  writeCloud((base) => { base.records[u.id] = rec; }, message)
-    .then(() => {
-      renderWorkers();
-      selectWorker(u.id);
-      setCloudStatus('synced');
-      toast(afterMsg);
-    })
-    .catch(() => setCloudStatus('warn'));
+async function workerDetailSave(mutate, message, afterMsg) {
+  const u=gData.users.find(x=>x.id===selectedWorkerId);if(!u)return;
+  const viewed=JSON.stringify(normalizeRecord(gData.records[u.id]||{}));
+  setCloudStatus('saving');
+  try {
+    const adapter=workerSyncAdapter(u.id);
+    for(let i=0;i<4;i++){
+      const snapshot=await adapter.readSnapshot();
+      if(!snapshot.records.records[u.id]||JSON.stringify(normalizeRecord(snapshot.records.records[u.id]))!==viewed)throw Error('Worker record changed elsewhere; refresh and review before saving.');
+      const ledger=snapshot.ledger||{version:1,workers:{}};
+      if(ledger.version!==1||!ledger.workers)throw Error('Invalid pay ledger');
+      const rec=normalizeRecord(snapshot.records.records[u.id]);
+      const previousIds=new Set(rec.entries.map(e=>e.id));mutate(rec);rec.updatedAt=new Date().toISOString();
+      snapshot.records.records[u.id]=rec;snapshot.records.updatedAt=rec.updatedAt;
+      const item=ledger.workers[u.id];
+      if(item&&item.entries){const ids=new Set(rec.entries.map(e=>e.id));for(const id of previousIds)if(!ids.has(id))delete item.entries[id];}
+      if(await adapter.commit(snapshot.head,{records:snapshot.records,ledger})){
+        adminLedger=ledger;gData=baseFile(snapshot.records);renderWorkers();selectWorker(u.id);setCloudStatus('synced');toast(afterMsg);return;
+      }
+    }
+    throw Error('Concurrent changes; refresh and try again.');
+  }catch(e){setCloudStatus('warn');toast(e.message||'Could not save.');}
 }
 
 /* ---------- help & info page (all instructions in one place) ---------- */
@@ -2852,10 +3605,16 @@ async function confirmRemoveWorker() {
   const name = u.name, wid = u.id;
   msg.textContent = 'Deleting…';
   try {
-    await writeCloud((base) => {
-      base.users = (base.users || []).filter(x => x.id !== wid);
-      if (base.records) delete base.records[wid];
-    }, 'chore: remove worker account — ' + name);
+    const viewed=JSON.stringify(normalizeRecord(gData.records[wid]||{}));
+    const adapter=workerSyncAdapter(wid);let done=false;
+    for(let i=0;i<4;i++){
+      const snapshot=await adapter.readSnapshot(),ledger=snapshot.ledger||{version:1,workers:{}};
+      if(ledger.version!==1||!ledger.workers)throw Error('Invalid pay ledger');
+      if(!snapshot.records.records[wid]||JSON.stringify(normalizeRecord(snapshot.records.records[wid]))!==viewed)throw Error('Worker record changed; refresh and review before deleting.');
+      snapshot.records.users=snapshot.records.users.filter(x=>x.id!==wid);delete snapshot.records.records[wid];delete ledger.workers[wid];snapshot.records.updatedAt=new Date().toISOString();
+      if(await adapter.commit(snapshot.head,{records:snapshot.records,ledger})){gData=baseFile(snapshot.records);adminLedger=ledger;done=true;break;}
+    }
+    if(!done)throw Error('Concurrent changes; retry.');
     selectedWorkerId = null;
     $('worker-detail').classList.add('hidden');
     $('wd-del').classList.add('hidden');
@@ -2881,8 +3640,15 @@ async function adminDownloadXLSX() {
   let from = $('wd-x-from').value, to = $('wd-x-to').value;
   if (!from || !to) { toast('Pick the from and to dates for the Excel report.'); return; }
   if (from > to) { const t = from; from = to; to = t; }
-  const rec = normalizeRecord(gData.records[u.id] || {});
-  await downloadXLSXFor(rec, from, to, u.name);
+  let snapshot;
+  try { snapshot=await workerSyncAdapter(u.id).readSnapshot(); }
+  catch(e) { toast('Could not load pay details for this report.'); return; }
+  const ledger=snapshot.ledger||{version:1,workers:{}};
+  if(ledger.version!==1||!ledger.workers||!snapshot.records.records[u.id]){toast('Worker or pay details unavailable.');return;}
+  const rec = normalizeRecord(snapshot.records.records[u.id]);
+  const metadata=ledger.workers[u.id]?.entries || {};
+  if(ledgerHasOrphans(rec,metadata)){toast('Missing entry has saved pay details; review is required before exporting.');return;}
+  await downloadXLSXFor(rec, from, to, u.name, metadata);
 }
 $('wd-xlsx').addEventListener('click', adminDownloadXLSX);
 $('worker-detail').addEventListener('click', (e) => {
@@ -2905,7 +3671,8 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
   });
 });
 $('f-date').addEventListener('change', recalcHours);
-$('f-tour').addEventListener('change', recalcHours);
+$('f-tour').addEventListener('change', () => { const tour=gTours.find(t=>t.id===$('f-tour').value); $('f-actual').value=tour ? fmtNum(tour.hours) : ''; recalcHours(); });
+$('f-actual').addEventListener('input', recalcHours);
 $('f-custom-actual').addEventListener('input', recalcHours);
 $('f-add').addEventListener('click', addEntry);
 $('i-from').addEventListener('change', renderIncome);
