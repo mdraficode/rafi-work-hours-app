@@ -95,7 +95,10 @@
   .note-pop textarea{width:100%;min-height:74px;resize:vertical;font:inherit;font-size:13.5px;color:var(--ink);background:#fbfdfe;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
   .np-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   :root[data-theme="dark"] .note-pop textarea{background:#0a1016}
-  .entry.paid{opacity:.5;background:#f2f5f7}
+  .entry.paid{opacity:.55;background:#eef3f6;filter:grayscale(.22)}
+  #log-list .entry.paid{cursor:default}
+  .entry.paid .e-tour{font-weight:500;color:var(--muted)}
+  .entry.paid .e-hours{color:var(--muted);font-weight:700}
   .e-date b{display:block;font-size:14px;margin-bottom:3px}
   .e-tag{font-size:11.5px;color:var(--dbl);background:var(--dbl-bg);border:1px solid var(--dbl-line);padding:1px 7px;border-radius:999px;white-space:nowrap;display:inline-block}
   .e-tag.reg{background:#eef2f6;border-color:#dfe7ee;color:var(--muted)}
@@ -312,8 +315,9 @@
     button.primary,button.ghost,button.danger:not(.mini){min-height:44px;border-radius:13px}
     .badge{padding:13px;border-radius:14px;font-size:13px;line-height:1.4}
     .entry{gap:10px;padding:15px;border-radius:17px;background:var(--card);box-shadow:0 4px 14px rgba(18,42,58,.04)}
-    .entry.paid{opacity:1;background:var(--paid-bg)}
+    .entry.paid{opacity:.6;background:var(--paid-bg);filter:grayscale(.2)}
     :root[data-theme="dark"] .entry.paid{background:#0d2018}
+    .entry.paid .e-tour{color:var(--muted)}
     .e-date b{font-size:13px;color:var(--muted)}
     .e-tour{font-size:15px;line-height:1.4;overflow-wrap:anywhere;padding-right:22px}
     .e-hours{font-size:18px}
@@ -779,8 +783,8 @@
       <div class="info-section">
         <h3>Work log &amp; editing</h3>
         <p>Tap an entry in the work log to edit it. Paid entries are shown in grey. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
-        <p>Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date.</p>
-        <p>In the edit dialog, payable hours are final. For new entries, actual hours and the multiplier can also be corrected; the saved hourly rate stays unchanged. Older entries have no saved actual hours, so none are guessed. Changing the date or package does not automatically recalculate hours. Editing a paid entry asks for confirmation.</p>
+        <p>Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date. Paid entries look greyed out in the log and cannot be edited until you tap <b>Mark as open</b>. Tapping a paid entry asks whether to reopen it first; reopening a range-paid entry only makes that single entry an open exception.</p>
+        <p>Notes on paid entries are view-only until the entry is reopened. In the edit dialog for an open entry, hours and details are final; changing the date or package does not automatically recalculate hours. New entries save the actual worked hours and multiplier; older entries keep their saved payable hours.</p>
       </div>
       <div class="info-section">
         <h3>Total income</h3>
@@ -816,7 +820,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-3</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-4</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1619,18 +1623,19 @@ function renderLog() {
       <div class="e-hours">${fmtNum(e.hours)} h</div>
       <div class="e-status"><span class="chip ${isPaid ? 'paid' : 'open'}">${isPaid ? 'Paid' : 'Open'}</span></div>
       <div class="e-actions">
-        <button class="mini" type="button" data-act="edit" data-id="${esc(e.id)}">Edit</button>
-        ${isPaid ? '' : `<button class="mini" data-act="paid" data-id="${e.id}">Mark as paid</button>`}
+        ${isPaid
+          ? `<button class="mini" type="button" data-act="reopen" data-id="${esc(e.id)}">Mark as open</button>`
+          : `<button class="mini" type="button" data-act="edit" data-id="${esc(e.id)}">Edit</button><button class="mini" data-act="paid" data-id="${e.id}">Mark as paid</button>`}
         <button class="mini danger" data-act="del" data-id="${e.id}" title="Delete entry">✕</button>
       </div>
-      <button class="note-btn${e.note ? ' has' : ''}" type="button" data-note="${e.id}" title="${e.note ? 'View note' : 'Add a note'}">📝</button>
+      <button class="note-btn${e.note ? ' has' : ''}" type="button" data-note="${e.id}" title="${isPaid ? 'View note' : (e.note ? 'View note' : 'Add a note')}">📝</button>
       <div class="note-pop hidden" data-pop="${e.id}"></div>
     </div>`;
   }).join('');
 }
 /* ---------- workday notes ---------- */
 let notePop = null; // { ctx: 'me' | 'admin', id, mode }
-function notePopHTML(e, mode) {
+function notePopHTML(e, mode, paidLocked) {
   if (mode === 'edit') {
     return '<button class="np-close" type="button" data-np="close" title="Close">✕</button>' +
       '<div class="np-label">Note · ' + fmtDateLong(e.date) + '</div>' +
@@ -1638,15 +1643,27 @@ function notePopHTML(e, mode) {
       '<div class="np-actions"><button class="primary mini" type="button" data-np="save">💾 Save note</button>' +
       '<button class="ghost mini" type="button" data-np="close">Cancel</button></div>';
   }
+  const noteBody = e.note
+    ? '<div class="np-text">' + esc(e.note) + '</div>'
+    : '<div class="np-text" style="color:var(--muted)">No note added yet.' + (paidLocked ? ' Mark the entry as Open to add one.' : '') + '</div>';
+  const actions = paidLocked
+    ? '<div class="np-actions"><button class="ghost mini" type="button" data-np="close">Close</button></div>'
+    : '<div class="np-actions"><button class="ghost mini" type="button" data-np="edit">✏️ Edit</button>' +
+      '<button class="ghost mini danger" type="button" data-np="clear">✕ Remove note</button></div>';
   return '<button class="np-close" type="button" data-np="close" title="Close">✕</button>' +
-    '<div class="np-label">Note · ' + fmtDateLong(e.date) + '</div>' +
-    '<div class="np-text">' + esc(e.note) + '</div>' +
-    '<div class="np-actions"><button class="ghost mini" type="button" data-np="edit">✏️ Edit</button>' +
-    '<button class="ghost mini danger" type="button" data-np="clear">✕ Remove note</button></div>';
+    '<div class="np-label">Note · ' + fmtDateLong(e.date) + (paidLocked ? ' · Paid' : '') + '</div>' +
+    noteBody + actions;
 }
 function closeNotePop() {
   notePop = null;
   document.querySelectorAll('.note-pop').forEach(p => p.classList.add('hidden'));
+}
+function markEntryOpen(entry, { silent = false } = {}) {
+  if (!entry) return false;
+  if (entry.paid === true) { entry.paid = false; entry.paidExclude = false; }
+  else if (state.paidUpToDate && entry.date <= state.paidUpToDate) { entry.paidExclude = true; }
+  if (!silent) save();
+  return true;
 }
 function openNotePop(ctx, entryId, mode) {
   const src = ctx === 'admin'
@@ -1654,10 +1671,14 @@ function openNotePop(ctx, entryId, mode) {
     : state.entries;
   const e = src.find(x => x.id === entryId);
   if (!e) return;
+  const rec = ctx === 'admin' && gData && gData.records[selectedWorkerId] ? normalizeRecord(gData.records[selectedWorkerId]) : state;
+  const entryPaid = src === state.entries ? entryIsPaid(e, state) : entryIsPaid(e, rec);
+  if (entryPaid && mode === 'edit') mode = 'view';
   const pop = document.querySelector('#' + (ctx === 'admin' ? 'worker-detail' : 'log-list') + ' [data-pop="' + entryId + '"]');
   if (!pop) return;
-  notePop = { ctx: ctx, id: entryId, mode: mode || (e.note ? 'view' : 'edit') };
-  pop.innerHTML = notePopHTML(e, notePop.mode);
+  const defaultMode = e.note ? 'view' : (entryPaid ? 'view' : 'edit');
+  notePop = { ctx: ctx, id: entryId, mode: mode || defaultMode };
+  pop.innerHTML = notePopHTML(e, notePop.mode, entryPaid);
   pop.classList.remove('hidden');
   if (notePop.mode === 'edit') { const ta = pop.querySelector('textarea'); if (ta) ta.focus(); }
 }
@@ -1819,6 +1840,11 @@ function openEntryEditor(id) {
   const entry = state.entries.find(e => e.id === id);
   if (!entry) return;
   closeNotePop();
+  if (entryIsPaid(entry, state)) {
+    if (!confirm('This entry is marked Paid. Mark it as Open to edit it?')) return;
+    markEntryOpen(entry);
+    renderLog(); renderIncome(); updatePaidPill();
+  }
   editingEntry = { id, snapshot: JSON.stringify(entry), metaSnapshot: JSON.stringify(payDraft[id] || null) };
   const select = $('edit-tour');
   select.innerHTML = gTours.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + (normRate(t.rate) != null ? ' — ' + fmtNum(t.rate) + ' €/h' : '') + '</option>').join('');
@@ -1835,9 +1861,7 @@ function openEntryEditor(id) {
   $('edit-actual').value=savedPay ? fmtNum(savedPay.actualHours) : '';
   $('edit-multiplier').value=savedPay ? fmtNum(savedPay.multiplier) : '';
   $('edit-note').value = entry.note || '';
-  $('edit-paid-info').textContent = entryIsPaid(entry, state)
-    ? 'This entry is marked Paid. Saving a change to its date, package or hours requires confirmation; the paid status will be kept.'
-    : 'This entry is Open. Its paid status will be kept if you change the date.';
+  $('edit-paid-info').textContent = 'This entry is Open. Its paid status will be kept if you change the date.';
   $('edit-error').textContent = '';
   editDayInfo();
   const dialog = $('entry-dialog');
@@ -1863,7 +1887,7 @@ function saveEntryEditor() {
   if (!Number.isFinite(hours) || !(hours > 0)) { error.textContent = 'Enter payable hours of at least 0.01.'; return; }
   const tourId = tour ? tour.id : choice === REMOVED_TOUR ? entry.tourId : '';
   const tourName = tour ? tour.name : choice === REMOVED_TOUR ? entry.tourName : customName;
-  const paid = entryIsPaid(entry, state),oldMeta=payDraft[entry.id];
+  const paid = false,oldMeta=payDraft[entry.id];
   const actual=oldMeta ? parseNum($('edit-actual').value) : null, multiplier=oldMeta ? parseNum($('edit-multiplier').value) : null;
   if(oldMeta && (!(actual>0) || !(multiplier>0))) { error.textContent='Enter valid actual hours and a positive multiplier.'; return; }
   const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName)
@@ -1905,6 +1929,13 @@ function onLogClick(e) {
   const entry = state.entries.find(x => x.id === btn.dataset.id);
   if (!entry) return;
   if (btn.dataset.act === 'edit') { openEntryEditor(entry.id); return; }
+  if (btn.dataset.act === 'reopen') {
+    markEntryOpen(entry);
+    renderLog(); renderIncome(); updatePaidPill();
+    if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+    toast(`Marked ${fmtDateLong(entry.date)} — ${entryTourName(entry)} as Open.`);
+    return;
+  }
   if (btn.dataset.act === 'paid') {
     if (!state.paidUpToDate || entry.date > state.paidUpToDate) state.paidUpToDate = entry.date;
     state.entries.forEach(x => { if (x.date <= entry.date) x.paidExclude = false; });
