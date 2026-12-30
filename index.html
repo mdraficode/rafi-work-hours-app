@@ -845,7 +845,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-5</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-6</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2723,7 +2723,9 @@ async function writeCloud(mutateFn, message) {
 }
 function workerSyncAdapter(userId) {
   const request=async(method,path,body)=>{
-    const r=await ghFetch(path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    // Branch refs are mutable. A browser-cached old head can make our own saves
+    // look like changes or deletions from another device. Always read fresh.
+    const r=await ghFetch(path,{method,...(method==='GET'?{cache:'no-store'}:{}),headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     let value=null; try{value=await r.json();}catch(e){}
     return {status:r.status,body:value};
   };
