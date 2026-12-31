@@ -720,7 +720,7 @@
   <section id="tab-backup" class="card hidden">
     <h2>Backup &amp; app key</h2>
     <h3 style="font-size:14px;margin-bottom:4px">App key (shared record)</h3>
-    <p class="hint">This device is: <span id="gh-status" class="hint" style="font-weight:400">○ not connected</span></p>
+    <p class="hint">This device is: <span id="gh-status" class="hint" style="font-weight:400">○ not connected</span><br>When a key is saved, the sync indicator shows whether your changes are saved.</p>
     <div class="gh-connect" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <input id="gh-token" type="password" placeholder="Paste the app key (ghp_…)" style="flex:1;min-width:200px" autocomplete="off" spellcheck="false">
       <button id="gh-connect" class="primary" type="button">Connect</button>
@@ -851,7 +851,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-7</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-8</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2661,6 +2661,9 @@ function userByName(name) {
 
 /* ---------- shared record sync (GitHub repo mdraficode/rafi-work-hours) ---------- */
 let cloudBusy = false, cloudTimer = null;
+// A saved key and a currently verified connection are distinct. Never remove a
+// saved key merely because the device is offline or a request failed.
+let keyConnectionState = 'unknown', keyOperationSerial = 0;
 let adminToursBase=null, adminToursSaving=false, adminToursQueued=false, adminToursBlocked=false;
 const toursSignature=ts=>JSON.stringify((ts||[]).map(t=>({id:String(t.id),name:String(t.name),hours:Math.max(0,Number(t.hours)||0),rate:normRate(t.rate)})));
 let isAdmin = false;
@@ -2683,8 +2686,15 @@ function setCloudStatus(s) {
 function renderGhUi() {
   const on = !!ghToken();
   const d = $('gh-disconnect'); if (d) d.hidden = !on;
-  const s = $('gh-status'); if (s) s.textContent = on ? '● connected' : '○ not connected';
+  const s = $('gh-status');
+  if (s) s.textContent = !on ? '○ not connected' : keyConnectionState === 'connected' ? '● connected' : keyConnectionState === 'unavailable' ? '⚠ key saved · connection unavailable' : '● key saved · checking connection';
 }
+function setKeyConnectionState(value) { keyConnectionState=value; renderGhUi(); }
+window.addEventListener('storage', e => {
+  if (e.key !== GH_TOKEN_KEY && e.key !== null) return;
+  keyOperationSerial++; setKeyConnectionState('unknown');
+  if (!ghToken()) setCloudStatus('off');
+});
 function ghFetch(path, options) {
   return fetch('https://api.github.com/repos/' + GH_REPO + (path ? '/' + path : ''), {
     ...options,
@@ -2899,13 +2909,14 @@ $('cloud-pill').addEventListener('click', () => { if(latestSyncConflict) renderS
 async function pushToCloud() {
   if (!ghToken() || !myUser || !workerJournal || unsavedMemory || latestRateReview) return;
   if (cloudBusy) { cloudTimer=setTimeout(pushToCloud,2000); return; }
-  const userId=myUser.id, journal=workerJournal;
+  const userId=myUser.id, journal=workerJournal, keyAtStart=ghToken();
   cloudBusy=true; setCloudStatus('saving');
   try {
     const adapter=workerSyncAdapter(userId);
     const out=await journal.sync(adapter);
     if (!myUser || myUser.id!==userId || workerJournal!==journal || unsavedMemory) return;
     const fresh=adapter.getFile();
+    if(fresh && ghToken()===keyAtStart) setKeyConnectionState('connected');
     if(fresh) { gData=baseFile(fresh); const changed=JSON.stringify(gTours)!==JSON.stringify(gData.tours); gTours=gData.tours.slice(); if(changed)fillTourSelect(); cacheOfflineProfile(myUser); }
     if (out.status==='conflict') { setCloudStatus('conflict'); renderSyncConflict(out); }
     else if (out.status==='rate-review') { setCloudStatus('conflict'); renderRateReview(out); }
@@ -2919,7 +2930,7 @@ async function pushToCloud() {
       setCloudStatus(out.status==='synced'?'synced':'saving');
       if(out.status==='pending')scheduleCloudPush();
     }
-  } catch(e) { if(myUser && myUser.id===userId)setCloudStatus('warn'); }
+  } catch(e) { if(myUser && myUser.id===userId) { if(ghToken()===keyAtStart) setKeyConnectionState('unavailable'); setCloudStatus('warn'); } }
   finally { cloudBusy=false; }
 }
 function scheduleCloudPush() {
@@ -2928,19 +2939,22 @@ function scheduleCloudPush() {
   cloudTimer=setTimeout(pushToCloud,1200);
 }
 async function cloudSync() { if (myUser && !latestSyncConflict && !latestRateReview) await pushToCloud(); }
-window.addEventListener('online', () => { if(myUser && workerJournal && workerJournal.dirty && !latestSyncConflict && !latestRateReview) scheduleCloudPush(); });
+window.addEventListener('offline', () => { if (ghToken()) setKeyConnectionState('unavailable'); });
+window.addEventListener('online', () => { if (ghToken()) setKeyConnectionState('unknown'); if(myUser && workerJournal && !latestSyncConflict && !latestRateReview) scheduleCloudPush(); });
 async function adminTick() {
   if (!isAdmin || typeof fetch === 'undefined') return;
+  const keyAtStart=ghToken();
   try {
     const snap=await workerSyncAdapter(null).readSnapshot();
     if(!isAdmin)return;
+    if(ghToken()===keyAtStart) setKeyConnectionState('connected');
     const ledger=snap.ledger||{version:1,workers:{}};
     if(ledger.version!==1||!ledger.workers)throw Error('Invalid pay ledger');
     adminLedger=ledger; gData=baseFile(snap.records);
     const editing=document.activeElement && document.activeElement.closest && document.activeElement.closest('#pkg-list, .pkg-add');
     if(!adminToursSaving && !adminToursBlocked && !editing && toursSignature(gTours)===adminToursBase){gTours=gData.tours.slice();adminToursBase=toursSignature(gTours);renderPackages();}
     renderWorkers(); setCloudStatus('synced');
-  } catch (e) { adminLedger=null; if(isAdmin){setCloudStatus('warn');renderWorkers();} }
+  } catch (e) { adminLedger=null; if(isAdmin){if(ghToken()===keyAtStart) setKeyConnectionState('unavailable');setCloudStatus('warn');renderWorkers();} }
 }
 async function saveTours(msg) {
   if (!isAdmin) { toast('Only the admin can change tour packages.'); return; }
@@ -2962,34 +2976,39 @@ async function saveTours(msg) {
   }catch(e){adminToursBlocked=true;adminToursQueued=false;setCloudStatus('warn');toast(e.message||'Package changes were not saved.');}
   finally{adminToursSaving=false;}
 }
-async function verifyToken() {
-  const res = await ghFetch('', { method: 'GET' });
-  if (!res.ok) throw new Error('The app key was rejected (HTTP ' + res.status + '). Ask the admin for the correct key.');
+async function verifyToken(candidate) {
+  const res = await ghFetch('', { method: 'GET', cache: 'no-store', ...(candidate ? {headers:{Authorization:'Bearer '+candidate}} : {}) });
+  if (!res.ok) throw new Error('The app key could not be verified (HTTP ' + res.status + '). Check the key and connection.');
 }
 async function connectAdminKey(tokenStr) {
-  const t = (tokenStr || '').trim();
-  const msg = $('gh-msg');
+  const t = (tokenStr || '').trim(), msg = $('gh-msg');
   if (!t) { if (msg) msg.textContent = 'Paste the app key first.'; return; }
-  try { localStorage.setItem(GH_TOKEN_KEY, t); } catch (e) {}
-  renderGhUi();
-  const inp = $('gh-token');
-  if (inp) inp.value = '';
-  if (typeof fetch === 'undefined') { if (msg) msg.textContent = 'App key saved in this browser.'; return; }
+  const operation=++keyOperationSerial;
+  if (typeof fetch === 'undefined') { if (msg) msg.textContent = 'Unable to verify the key without a network connection. Your saved key was not changed.'; return; }
   if (msg) msg.textContent = 'Checking app key…';
   try {
-    await verifyToken();
-    if (msg) msg.textContent = '✅ Connected to the shared record.';
+    // Verify separately, without replacing an existing working key during the request.
+    await verifyToken(t);
+    if (operation!==keyOperationSerial) return;
+    try { localStorage.setItem(GH_TOKEN_KEY, t); if (ghToken()!==t) throw Error('storage'); }
+    catch(e) { throw Error('This browser could not save the app key. Check its storage settings.'); }
+    const inp = $('gh-token'); if (inp) inp.value = '';
+    setKeyConnectionState('connected');
+    if (msg) msg.textContent = '✅ Connected to the shared record. The key is saved on this device.';
     await cloudSync();
-  } catch (e) {
-    if (msg) msg.textContent = '⚠ ' + e.message;
-    setCloudStatus('warn');
+  } catch(e) {
+    if (operation!==keyOperationSerial) return;
+    if (msg) msg.textContent = '⚠ ' + e.message + ' The previously saved key was not changed.';
+    renderGhUi();
   }
 }
 function disconnectAdminKey() {
-  try { localStorage.removeItem(GH_TOKEN_KEY); } catch (e) {}
+  keyOperationSerial++;
   const msg = $('gh-msg');
+  try { localStorage.removeItem(GH_TOKEN_KEY); if (ghToken()) throw Error('storage'); }
+  catch(e) { if (msg) msg.textContent = 'Could not remove the saved key from this browser.'; renderGhUi(); return; }
   if (msg) msg.textContent = 'Disconnected — changes will not sync until you reconnect.';
-  renderGhUi();
+  setKeyConnectionState('unknown');
   setCloudStatus('off');
 }
 
@@ -3111,6 +3130,7 @@ function logout() {
   if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
   const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
   if (nm && !confirm('Log out of ' + nm + '?')) return;
+  keyOperationSerial++; // Ignore a key verification that finishes after logout.
   closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
@@ -3211,7 +3231,9 @@ async function connectGateKey() {
   const msg = $('gate-key-msg');
   if (!t) { msg.textContent = 'Paste the app key first.'; return; }
   const previousKey = ghToken();
-  try { localStorage.setItem(GH_TOKEN_KEY, t); } catch (e) {}
+  try { localStorage.setItem(GH_TOKEN_KEY, t); if (ghToken()!==t) throw Error('storage'); }
+  catch(e) { msg.textContent = 'This browser could not save the app key. Check its storage settings.'; return; }
+  setKeyConnectionState('unknown');
   $('gate-key').value = '';
   if (typeof fetch === 'undefined') { msg.textContent = 'App key saved in this browser.'; showGate('login'); return; }
   msg.textContent = 'Checking app key…';
@@ -3220,10 +3242,12 @@ async function connectGateKey() {
     msg.textContent = '✅ Connected to the shared record.';
     const { file } = await fetchCloud();
     gData = file ? baseFile(file) : null;
+    setKeyConnectionState(file ? 'connected' : 'unavailable');
     showGate('login');
     gateErr('');
   } catch (e) {
     try { if (previousKey) localStorage.setItem(GH_TOKEN_KEY, previousKey); else localStorage.removeItem(GH_TOKEN_KEY); } catch (e2) {}
+    setKeyConnectionState('unknown');
     msg.textContent = '⚠ ' + e.message;
   }
 }
@@ -3259,6 +3283,7 @@ async function boot() {
     }
     cloudLoaded = true;
     gData = file ? baseFile(file) : baseFile(null);
+    setKeyConnectionState(file ? 'connected' : 'unavailable');
     let sessId = null;
     try { sessId = localStorage.getItem(SESSION_KEY); } catch (e) {}
     if (sessId === 'admin') { enterAdmin(); return; }
@@ -3268,6 +3293,7 @@ async function boot() {
     }
     showGate('login');
   } catch (e) {
+    setKeyConnectionState('unavailable');
     if (e.status === 401 || e.status === 404) {
       // Keep the old key and all local caches untouched; replace it only on success.
       showGate('token');
@@ -3795,6 +3821,7 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#main-tabs .tab').forEach(b => b.classList.toggle('active', b === btn));
     APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+    if (btn.dataset.tab === 'backup') renderGhUi();
   });
 });
 $('f-date').addEventListener('change', recalcHours);
@@ -3908,6 +3935,7 @@ async function refreshAppVersionNote() {
   fillDateSelect($('r-from'), years, monthStart);
   fillDateSelect($('r-to'), years, todayKey);
   applyTheme(initialTheme());
+  renderGhUi();
   setCloudStatus('off');
   setupGetAppStrip();
   setInterval(() => {
