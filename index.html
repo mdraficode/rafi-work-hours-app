@@ -119,6 +119,7 @@
   .e-tour{font-weight:600}
   .entry-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 70px rgba(0,0,0,.35)}
   .entry-dialog::backdrop{background:rgba(5,16,25,.62)}
+  #import-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
   .entry-dialog h2{font-size:19px;margin:0 0 8px}
   .entry-dialog input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
   .entry-dialog .field{margin:12px 0}
@@ -734,6 +735,13 @@
       <input id="b-file" type="file" accept="application/json,.json" hidden>
     </div>
   </section>
+    <dialog id="import-dialog" class="entry-dialog reopen-dialog" aria-labelledby="import-title" aria-describedby="import-explanation">
+      <h2 id="import-title">Replace your work log?</h2>
+      <p id="import-explanation" class="hint">Importing replaces your current work log and pay details with this backup. Entries not in the backup will be removed, and the changes will sync to the shared record. Export an up-to-date backup first if needed.</p>
+      <div id="import-summary" class="reopen-entry" style="margin-top:12px;overflow-wrap:anywhere"></div>
+      <p id="import-warning" class="hint" style="margin-top:10px;overflow-wrap:anywhere" role="status"></p>
+      <div class="dialog-actions"><button id="import-cancel" class="ghost" type="button">Cancel</button><button id="import-confirm" class="danger" type="button">Replace log</button></div>
+    </dialog>
 
   <!-- ============ PASSWORD (worker) ============ -->
   <section id="tab-password" class="card hidden">
@@ -851,7 +859,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-10</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-11</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1532,6 +1540,7 @@ return Journal;
 let workerJournal = null, latestSyncConflict = null, latestRateReview = null;
 const save = () => {
   state.updatedAt = new Date().toISOString();
+  syncRecordDateOptions();
   try { if (!workerJournal) throw Error('No verified sync base'); workerJournal.edit(normalizeRecord(state),payDraft); }
   catch (e) { unsavedMemory=true; clearTimeout(cloudTimer); setCloudStatus('warn'); toast('⚠ This tab has unsaved changes. Keep it open and export a backup. ' + e.message); refreshCurrentReport(); return false; }
   unsavedMemory=false;
@@ -1571,9 +1580,50 @@ function fillDateSelect(sel, years, selected) {
   }
   if (selected) for (const o of sel.options) if (o.value === selected) { sel.value = selected; break; }
 }
+// Keep every actual logged date selectable, even after it falls outside the
+// default four-year calendar. Add only recorded dates, not whole remote years.
+function validRecordedDate(k) {
+  if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+  const [y,m,d]=k.split('-').map(Number);
+  if(y < 100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const date=new Date(y,m-1,d);
+  return date.getFullYear()===y && date.getMonth()===m-1 && date.getDate()===d;
+}
+function ensureDateOption(sel,k) {
+  if (!sel || !validRecordedDate(k)) return false;
+  for (const o of sel.options) if (o.value === k) return true;
+  const date=parseKey(k),year=String(date.getFullYear());
+  let group=[...sel.querySelectorAll('optgroup')].find(g=>g.label===year);
+  if(!group) {
+    group=document.createElement('optgroup'); group.label=year; group.dataset.recordYear='1';
+    const before=[...sel.querySelectorAll('optgroup')].find(g=>g.label>year);
+    sel.insertBefore(group,before||null);
+  }
+  const info=doubleInfo(k),option=document.createElement('option');
+  option.value=k; option.dataset.recordDate='1';
+  option.textContent=DAY_S[date.getDay()]+' '+date.getDate()+'.'+(date.getMonth()+1)+'.'+year+
+    (info.double ? (info.label==='Sunday' ? ' ❄ ×2' : ' ❄ '+info.label+' ×2') : '');
+  const before=[...group.querySelectorAll('option')].find(o=>o.value>k);
+  group.insertBefore(option,before||null);
+  return true;
+}
+function syncRecordDateOptions() {
+  const dates=[...new Set((state.entries||[]).map(e=>e.date).filter(validRecordedDate))].sort();
+  for(const id of ['f-date','i-from','i-to','r-from','r-to']) {
+    const sel=$(id);if(!sel)continue;
+    const present=new Set([...sel.options].map(o=>o.value));
+    for(const k of dates)if(!present.has(k))ensureDateOption(sel,k);
+  }
+}
+function clearRecordDateOptions() {
+  for(const id of ['f-date','i-from','i-to','r-from','r-to']) {
+    const sel=$(id);if(!sel)continue;
+    sel.querySelectorAll('option[data-record-date="1"]').forEach(o=>o.remove());
+    sel.querySelectorAll('optgroup[data-record-year="1"]').forEach(g=>{if(!g.children.length)g.remove();});
+  }
+}
 function setSelectIfPresent(sel, k) {
-  if (!k) return;
-  for (const o of sel.options) if (o.value === k) { sel.value = k; return; }
+  if (ensureDateOption(sel,k)) sel.value = k;
 }
 const CUSTOM_TOUR = '__custom_entry__';
 const REMOVED_TOUR = '__removed_entry__';
@@ -1799,7 +1849,7 @@ function resizePackageName(el) {
 function resizePackageNames() {
   document.querySelectorAll('#pkg-list .pkg-name').forEach(resizePackageName);
 }
-function renderAll() { updatePaidPill(); renderLog(); renderIncome(); renderPackages(); }
+function renderAll() { syncRecordDateOptions(); updatePaidPill(); renderLog(); renderIncome(); renderPackages(); }
 
 /* ---------- actions ---------- */
 function resetEntryForm() {
@@ -2065,6 +2115,7 @@ function applyPreset(r, fromSel, toSel, after) {
   else if (r === 'all') {
     if (!state.entries.length) { toast('Nothing logged yet.'); return; }
     const ds = state.entries.map(x => x.date).sort();
+    if (ds.some(k => !validRecordedDate(k))) { toast('A logged entry has an invalid date. Review it before selecting all.'); return; }
     from = parseKey(ds[0]); to = parseKey(ds[ds.length - 1]);
   }
   setSelectIfPresent(fromSel, keyOf(from));
@@ -2228,12 +2279,61 @@ function exportData() {
   downloadFile('rafi-work-hours-backup-' + keyOf(new Date()) + '.json', JSON.stringify(data, null, 2), 'application/json');
   toast('Backup exported.');
 }
+let pendingImport = null, importReadSerial = 0;
+function closeImportPrompt() {
+  const d=$('import-dialog'); pendingImport=null;
+  if (d.open && typeof d.close==='function') d.close(); else d.removeAttribute('open');
+  d.removeAttribute('data-fallback'); $('b-import').disabled=false;
+}
+function cancelPendingImport() { importReadSerial++; closeImportPrompt(); }
+function showImportPrompt(imported,metadata,worker) {
+  if(!myUser) return;
+  const ids=new Set(imported.entries.map(e=>e.id));
+  const missing=state.entries.filter(e=>!ids.has(e.id)).length;
+  pendingImport={userId:myUser.id, journal:workerJournal, state:JSON.stringify(state), meta:JSON.stringify(payDraft), imported, metadata, openedAt:performance.now()};
+  const entryCount=n=>n+(n===1?' entry':' entries');
+  $('import-summary').textContent='Current log: '+entryCount(state.entries.length)+'. Backup: '+entryCount(imported.entries.length)+'. Current entries not in backup: '+missing+'.';
+  const mismatch=typeof worker==='string' && worker.trim() && worker.trim().toLowerCase()!==myUser.name.trim().toLowerCase();
+  $('import-warning').textContent=mismatch ? 'Warning: this backup names '+worker+'; you are logged in as '+myUser.name+'. Verify that this is the correct backup.' : '';
+  const d=$('import-dialog');$('b-import').disabled=true;
+  if(typeof d.showModal==='function') { if(!d.open)d.showModal(); } else { d.dataset.fallback='1'; d.setAttribute('open',''); }
+  $('import-cancel').focus();
+}
+function confirmImport(ev) {
+  const p=pendingImport;
+  if(!p || (ev && ev.isTrusted && performance.now()-p.openedAt < 300))return;
+  if(!myUser || myUser.id!==p.userId || workerJournal!==p.journal || JSON.stringify(state)!==p.state || JSON.stringify(payDraft)!==p.meta) {
+    closeImportPrompt();toast('Your work log changed while reviewing the backup. Choose the file again.');return;
+  }
+  try {
+    if(workerJournal && localStorage.getItem(workerJournal.key)!==workerJournal.lastRaw) {
+      closeImportPrompt();toast('Another tab changed your work log. Review it before importing.');return;
+    }
+  } catch(e) { closeImportPrompt();toast('Could not check local storage. Import stopped.');return; }
+  closeImportPrompt();
+  state=p.imported;payDraft=p.metadata;
+  const saved=save();
+  $('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+  renderAll();
+  if(saved)toast('Backup imported.');
+}
+$('import-cancel').addEventListener('click',closeImportPrompt);
+$('import-confirm').addEventListener('click',confirmImport);
+$('import-dialog').addEventListener('cancel',e=>{e.preventDefault();closeImportPrompt();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape' && $('import-dialog').open){e.preventDefault();closeImportPrompt();}});
+$('import-dialog').addEventListener('click',e=>{
+  if(e.target!==e.currentTarget)return;
+  const box=e.currentTarget.getBoundingClientRect();
+  if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)closeImportPrompt();
+});
 function onImport(e) {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
-  if (!file) return;
+  if (!file || !myUser) return;
+  const serial=++importReadSerial,userId=myUser.id;
   const reader = new FileReader();
   reader.onload = () => {
+    if(serial!==importReadSerial || !myUser || myUser.id!==userId)return;
     try {
       const data = JSON.parse(String(reader.result));
       if (!data || !Array.isArray(data.entries)) throw new Error('bad');
@@ -2251,15 +2351,12 @@ function onImport(e) {
         metadata[entry.id]=verified;
       }
       for(const id of Object.keys(sourceMetadata))if(!imported.entries.some(e=>e.id===id))throw Error('Backup has pay details without an entry.');
-      state = imported; payDraft=metadata;
-      const saved = save();
-      $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
-      renderAll();
-      if (saved) toast('Backup imported.');
+      showImportPrompt(imported,metadata,data.worker);
     } catch (err) {
       alert('Could not import: ' + (err.message || 'that file does not look like a backup from this app.'));
     }
   };
+  reader.onerror = () => { if(serial===importReadSerial && myUser && myUser.id===userId) alert('Could not read that backup file. Please try again.'); };
   reader.readAsText(file);
 }
 
@@ -2939,6 +3036,7 @@ async function pushToCloud() {
     else if (out.status==='retry') { setCloudStatus('warn'); }
     else {
       state=normalizeRecord(journal.snapshot.local); payDraft=journal.snapshot.localMeta; writeCache();
+      syncRecordDateOptions();
       $('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
       renderLog(); renderIncome(); updatePaidPill();
       if(lastReport) $('report-area').innerHTML=`<div class="report">${buildReportBody(lastReport.from,lastReport.to)}</div>`;
@@ -3057,6 +3155,8 @@ function gateErr(msg) { const e = $('gate-err'); if (e) e.textContent = msg || '
 const APP_TABS = ['new', 'log', 'income', 'report', 'backup', 'password'];
 
 async function enterApp(user, freshFile) {
+  cancelPendingImport();
+  clearRecordDateOptions();
   clearCurrentReport();
   clearSensitiveFields();
   myUser = user;
@@ -3118,6 +3218,8 @@ async function enterApp(user, freshFile) {
   if(pendingMigration)renderMigration(); else cloudSync();
 }
 function enterAdmin() {
+  cancelPendingImport();
+  clearRecordDateOptions();
   clearCurrentReport();
   clearSensitiveFields();
   adminLedger=null;
@@ -3151,8 +3253,8 @@ function logout() {
   if (nm && !confirm('Log out of ' + nm + '?')) return;
   resetRequestSerial++; resetFlow = null;
   keyOperationSerial++; // Ignore a key verification that finishes after logout.
-  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closeNotePop();
-  clearCurrentReport(); clearSensitiveFields();
+  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closeNotePop(); cancelPendingImport();
+  clearCurrentReport(); clearSensitiveFields(); clearRecordDateOptions();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
