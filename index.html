@@ -851,7 +851,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-8</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-9</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -3130,6 +3130,7 @@ function logout() {
   if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
   const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
   if (nm && !confirm('Log out of ' + nm + '?')) return;
+  resetRequestSerial++; resetFlow = null;
   keyOperationSerial++; // Ignore a key verification that finishes after logout.
   closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
@@ -3308,7 +3309,9 @@ async function boot() {
 }
 
 /* ---------- password reset by email code (admin + workers) ---------- */
-let resetFlow = null;
+let resetFlow = null, resetRequestSerial = 0;
+const loginResetSubject = () => "worker:" + $('gl-name').value.trim().toLowerCase();
+const ownResetSubject = () => "worker-id:" + (myUser ? myUser.id : "");
 function resetForgotSteps(prefix, step) {
   for (let n = 1; n <= 3; n++) {
     const el = $(prefix + '-step' + n);
@@ -3326,58 +3329,91 @@ async function loadEmailJS() {
   });
   return window.emailjs;
 }
-async function sendResetCode(whoName) {
+async function sendResetCode(whoName, scope, subject) {
+  const request = ++resetRequestSerial;
+  resetFlow = null;
   if (!emailConfigured()) throw new Error('Email alerts are not set up yet — password reset will be available soon. Until then, ask the admin to reset it manually.');
   const code = String(Math.floor(100000 + Math.random() * 900000));
   const emailjs = await loadEmailJS();
   const r = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, { code: code, who: whoName, to: RESET_EMAIL }, { publicKey: EMAILJS_PUBLIC_KEY });
   if (!r || (r.status && r.status >= 400)) throw new Error('Could not send the code email. Try again in a moment.');
-  resetFlow = { code: code, exp: Date.now() + RESET_CODE_TTL_MS };
+  if (request !== resetRequestSerial) throw new Error('A newer reset request was started. Use the most recent code.');
+  resetFlow = { code, exp: Date.now() + RESET_CODE_TTL_MS, scope, subject, verified: false };
 }
-function verifyResetCode(input) {
+function resetFlowError(scope, subject, requireVerified) {
   if (!resetFlow) return 'No code was requested — press "Send code" first.';
-  if (Date.now() > resetFlow.exp) { resetFlow = null; return 'That code has expired (valid for '
+  if (Date.now() >= resetFlow.exp) { resetFlow = null; return 'That code has expired (valid for '
     + RESET_CODE_TTL_HOURS + ' hours) — send a new one.'; }
+  if (resetFlow.scope !== scope || resetFlow.subject !== subject) { resetFlow = null; return 'The account or reset process changed — request a new code.'; }
+  if (requireVerified && !resetFlow.verified) return 'Verify the code first.';
+  return null;
+}
+function showResetError(scope, err) {
+  $(scope + '-msg').textContent = '⚠ ' + err;
+  if (!resetFlow) resetForgotSteps(scope, 1);
+}
+function verifyResetCode(input, scope, subject) {
+  const err = resetFlowError(scope, subject, false);
+  if (err) return err;
+  if (resetFlow.verified) return null;
   if (String(input).trim() !== resetFlow.code) return 'The code does not match. Try again.';
-  resetFlow = null;
+  resetFlow.verified = true;
+  resetFlow.code = null;
   return null;
 }
 async function applyResetPassword(target, pw) {
+  try {
+  const authorizedFlow = target.reset ? resetFlow : null;
+  if (target.reset) {
+    const problem = resetFlowError(target.reset.scope, target.reset.subject, true);
+    if (problem) return problem;
+  }
   const tname = (target.name || '').trim().toLowerCase();
   const { file } = await fetchCloud();
   const data = file ? baseFile(file) : baseFile(null);
   let user = null;
-  if (target.kind === 'worker') user = (data.users || []).find(u => u.name.trim().toLowerCase() === tname);
+  if (target.kind === 'worker') user = (data.users || []).find(u => target.id ? u.id === target.id : u.name.trim().toLowerCase() === tname);
   if (target.kind === 'worker' && !user) return 'Worker not found.';
   const salt = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const prefix = user ? (salt + '|' + user.name.trim().toLowerCase() + '|') : (salt + '|admin|');
   const hash = await sha256hex(prefix + pw);
   try {
     await writeCloud((b) => {
+      if (target.reset) {
+        const problem = resetFlowError(target.reset.scope, target.reset.subject, true);
+        if (problem || resetFlow !== authorizedFlow) throw new Error(problem || 'The reset request changed. Request a new code.');
+      }
       if (target.kind === 'admin') {
         b.admin = { salt: salt, hash: hash, mustChange: false };
       } else {
-        const u2 = b.users.find(x => x.name.trim().toLowerCase() === tname);
+        const u2 = b.users.find(x => x.id === user.id);
         if (!u2) throw new Error('Worker not found.');
+        if (target.expected && (u2.salt !== target.expected.salt || u2.hash !== target.expected.hash || u2.name !== target.expected.name)) throw new Error('Your password changed elsewhere. Check the current password and try again.');
         u2.salt = salt; u2.hash = hash;
       }
     }, 'chore: password reset');
+    if (target.reset && resetFlow === authorizedFlow) resetFlow = null;
+    if (target.kind === 'worker' && myUser && user && myUser.id === user.id) {
+      const updated = gData && gData.users.find(x => x.id === user.id);
+      if (updated) myUser = updated;
+    }
     return null;
   } catch (e) { return e.message; }
+  } catch (e) { return e.message || 'Could not reach the shared record. Try again.'; }
 }
 async function glfSend() {
   const name = $('gl-name').value.trim();
   if (!name) { $('glf-msg').textContent = 'Enter your worker name in the field above first.'; return; }
   try {
     $('glf-msg').textContent = 'Sending code…';
-    await sendResetCode(name);
+    await sendResetCode(name, 'glf', 'worker:' + name.toLowerCase());
     resetForgotSteps('glf', 2);
     $('glf-msg').textContent = 'A code was sent to the developer\'s email — ask the developer for it. It stays valid for ' + RESET_CODE_TTL_HOURS + ' hours.';
   } catch (e) { $('glf-msg').textContent = '⚠ ' + e.message; }
 }
 function glfVerify() {
-  const err = verifyResetCode($('glf-code').value);
-  if (err) { $('glf-msg').textContent = err; return; }
+  const err = verifyResetCode($('glf-code').value, 'glf', loginResetSubject());
+  if (err) { showResetError('glf', err); return; }
   resetForgotSteps('glf', 3);
   $('glf-msg').textContent = 'Code verified — set your new password below.';
 }
@@ -3385,8 +3421,8 @@ async function glfSave() {
   const nw = $('glf-new').value, cf = $('glf-confirm').value;
   if (!nw || nw.length < 4) { $('glf-msg').textContent = 'New password must be at least 4 characters.'; return; }
   if (nw !== cf) { $('glf-msg').textContent = 'Password and confirmation do not match.'; return; }
-  const err = await applyResetPassword({ kind: 'worker', name: $('gl-name').value.trim() }, nw);
-  if (err) { $('glf-msg').textContent = '⚠ ' + err; return; }
+  const err = await applyResetPassword({ kind: 'worker', name: $('gl-name').value.trim(), reset: {scope:'glf', subject:loginResetSubject()} }, nw);
+  if (err) { showResetError('glf', err); return; }
   $('glf-msg').textContent = '✅ Password updated — log in with the new password.';
   clearLoginFailures();
   $('glf-new').value = ''; $('glf-confirm').value = ''; $('glf-code').value = '';
@@ -3401,11 +3437,16 @@ async function changeWorkerPassword() {
   if (!nw || nw.length < 4) { msg.textContent = 'New password must be at least 4 characters.'; return; }
   if (nw !== cf) { msg.textContent = 'Password and confirmation do not match.'; return; }
   msg.textContent = 'Checking…';
-  let ok = false;
-  try { ok = await checkPassword(myUser, cur); } catch (e) { ok = false; }
-  if (!ok) { msg.textContent = 'Your current password is not correct.'; $('wp-cur').value = ''; return; }
+  let currentUser;
   try {
-    const err = await applyResetPassword({ kind: 'worker', name: myUser.name }, nw);
+    const { file } = await fetchCloud();
+    if (!file) throw Error('The shared record could not be found.');
+    currentUser = baseFile(file).users.find(u => u.id === myUser.id);
+    if (!currentUser) throw Error('Your worker account could not be found.');
+  } catch (e) { msg.textContent = '⚠ Could not check your password: ' + e.message; return; }
+  if (!(await checkPassword(currentUser, cur))) { msg.textContent = 'Your current password is not correct.'; $('wp-cur').value = ''; return; }
+  try {
+    const err = await applyResetPassword({ kind: 'worker', name: currentUser.name, id: currentUser.id, expected: currentUser }, nw);
     if (err) { msg.textContent = '⚠ ' + err; return; }
     $('wp-cur').value = ''; $('wp-new').value = ''; $('wp-confirm').value = '';
     msg.textContent = '✅ Password changed. Use the new password next time you log in.';
@@ -3417,15 +3458,15 @@ async function wpfSend() {
   if (!myUser) { msg.textContent = 'Log in first.'; return; }
   try {
     msg.textContent = 'Sending code…';
-    await sendResetCode(myUser.name);
+    await sendResetCode(myUser.name, 'wpf', ownResetSubject());
     resetForgotSteps('wpf', 2);
     msg.textContent = 'A code was sent to the developer\'s email — ask the developer for it. It stays valid for '
       + RESET_CODE_TTL_HOURS + ' hours.';
   } catch (e) { msg.textContent = '⚠ ' + e.message; }
 }
 function wpfVerify() {
-  const err = verifyResetCode($('wpf-code').value);
-  if (err) { $('wpf-msg').textContent = err; return; }
+  const err = verifyResetCode($('wpf-code').value, 'wpf', ownResetSubject());
+  if (err) { showResetError('wpf', err); return; }
   resetForgotSteps('wpf', 3);
   $('wpf-msg').textContent = 'Code verified — set the new password below.';
 }
@@ -3435,8 +3476,8 @@ async function wpfSave() {
   const nw = $('wpf-new').value, cf = $('wpf-confirm').value;
   if (!nw || nw.length < 4) { msg.textContent = 'New password must be at least 4 characters.'; return; }
   if (nw !== cf) { msg.textContent = 'Password and confirmation do not match.'; return; }
-  const err = await applyResetPassword({ kind: 'worker', name: myUser.name }, nw);
-  if (err) { msg.textContent = '⚠ ' + err; return; }
+  const err = await applyResetPassword({ kind: 'worker', name: myUser.name, id:myUser.id, reset:{scope:'wpf', subject:ownResetSubject()} }, nw);
+  if (err) { showResetError('wpf', err); return; }
   msg.textContent = '✅ Password updated — use the new password next time you log in.';
   $('wpf-new').value = ''; $('wpf-confirm').value = ''; $('wpf-code').value = '';
   resetForgotSteps('wpf', 1);
@@ -3445,14 +3486,14 @@ async function wpfSave() {
 async function gafSend() {
   try {
     $('gaf-msg').textContent = 'Sending code…';
-    await sendResetCode('Admin');
+    await sendResetCode('Admin', 'gaf', 'admin');
     resetForgotSteps('gaf', 2);
     $('gaf-msg').textContent = 'A code was sent to the developer\'s email — ask the developer for it. It stays valid for ' + RESET_CODE_TTL_HOURS + ' hours.';
   } catch (e) { $('gaf-msg').textContent = '⚠ ' + e.message; }
 }
 function gafVerify() {
-  const err = verifyResetCode($('gaf-code').value);
-  if (err) { $('gaf-msg').textContent = err; return; }
+  const err = verifyResetCode($('gaf-code').value, 'gaf', 'admin');
+  if (err) { showResetError('gaf', err); return; }
   resetForgotSteps('gaf', 3);
   $('gaf-msg').textContent = 'Code verified — set the new password below.';
 }
@@ -3460,8 +3501,8 @@ async function gafSave() {
   const nw = $('gaf-new').value, cf = $('gaf-confirm').value;
   if (!nw || nw.length < 4) { $('gaf-msg').textContent = 'New password must be at least 4 characters.'; return; }
   if (nw !== cf) { $('gaf-msg').textContent = 'Password and confirmation do not match.'; return; }
-  const err = await applyResetPassword({ kind: 'admin' }, nw);
-  if (err) { $('gaf-msg').textContent = '⚠ ' + err; return; }
+  const err = await applyResetPassword({ kind: 'admin', reset:{scope:'gaf', subject:'admin'} }, nw);
+  if (err) { showResetError('gaf', err); return; }
   $('gaf-msg').textContent = '✅ Admin password updated.';
   $('gaf-new').value = ''; $('gaf-confirm').value = ''; $('gaf-code').value = '';
   resetForgotSteps('gaf', 1);
@@ -3673,14 +3714,14 @@ $('gh-disconnect').addEventListener('click', () => disconnectAdminKey());
 $('sp-save').addEventListener('click', saveAdminPassword);
 $('af-send').addEventListener('click', () => {
   $('af-msg').textContent = 'Sending code…';
-  sendResetCode('Admin').then(() => {
+  sendResetCode('Admin', 'af', 'admin').then(() => {
     resetForgotSteps('af', 2);
     $('af-msg').textContent = 'A code was sent to the developer\'s email — ask the developer for it. It stays valid for ' + RESET_CODE_TTL_HOURS + ' hours.';
   }).catch(e => { $('af-msg').textContent = '⚠ ' + e.message; });
 });
 $('af-verify').addEventListener('click', () => {
-  const err = verifyResetCode($('af-code').value);
-  if (err) { $('af-msg').textContent = err; return; }
+  const err = verifyResetCode($('af-code').value, 'af', 'admin');
+  if (err) { showResetError('af', err); return; }
   resetForgotSteps('af', 3);
   $('af-msg').textContent = 'Code verified — set the new password below.';
 });
@@ -3688,8 +3729,8 @@ $('af-save').addEventListener('click', async () => {
   const nw = $('af-new').value, cf = $('af-confirm').value;
   if (!nw || nw.length < 4) { $('af-msg').textContent = 'New password must be at least 4 characters.'; return; }
   if (nw !== cf) { $('af-msg').textContent = 'Password and confirmation do not match.'; return; }
-  const err = await applyResetPassword({ kind: 'admin' }, nw);
-  if (err) { $('af-msg').textContent = '⚠ ' + err; return; }
+  const err = await applyResetPassword({ kind: 'admin', reset:{scope:'af', subject:'admin'} }, nw);
+  if (err) { showResetError('af', err); return; }
   $('af-msg').textContent = '✅ Admin password updated.';
   $('af-new').value = ''; $('af-confirm').value = ''; $('af-code').value = '';
   $('admin-notice').classList.add('hidden');
