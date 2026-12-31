@@ -851,7 +851,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-9</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-10</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1533,11 +1533,12 @@ let workerJournal = null, latestSyncConflict = null, latestRateReview = null;
 const save = () => {
   state.updatedAt = new Date().toISOString();
   try { if (!workerJournal) throw Error('No verified sync base'); workerJournal.edit(normalizeRecord(state),payDraft); }
-  catch (e) { unsavedMemory=true; clearTimeout(cloudTimer); setCloudStatus('warn'); toast('⚠ This tab has unsaved changes. Keep it open and export a backup. ' + e.message); return false; }
+  catch (e) { unsavedMemory=true; clearTimeout(cloudTimer); setCloudStatus('warn'); toast('⚠ This tab has unsaved changes. Keep it open and export a backup. ' + e.message); refreshCurrentReport(); return false; }
   unsavedMemory=false;
   writeCache();
   setCloudStatus('saving');
   scheduleCloudPush();
+  refreshCurrentReport();
   return true;
 };
 
@@ -1734,8 +1735,8 @@ document.addEventListener('click', (ev) => {
       } else {
         const en2 = state.entries.find(x => x.id === eid);
         if (en2) en2.note = text;
-        save(); renderLog();
-        toast(text ? 'Note saved for ' + fmtDate(edate) + '.' : 'Note removed.');
+        const saved = save(); renderLog();
+        if (saved) toast(text ? 'Note saved for ' + fmtDate(edate) + '.' : 'Note removed.');
       }
       closeNotePop();
       return;
@@ -2000,9 +2001,9 @@ function saveEntryEditor() {
   if(nextMeta)payDraft[entry.id]=nextMeta;
   // Keep the entry Open even if its new date falls inside an older paid-up-to range.
   entry.paid = false; entry.paidExclude = !!(state.paidUpToDate && date <= state.paidUpToDate);
-  closeEntryEditor(); save(); renderLog(); renderIncome(); updatePaidPill();
+  closeEntryEditor(); const saved = save(); renderLog(); renderIncome(); updatePaidPill();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  toast('Work entry updated.');
+  if (saved) toast('Work entry updated.');
 }
 $('edit-tour').addEventListener('change', editDayInfo);
 $('edit-date').addEventListener('change', editDayInfo);
@@ -2047,9 +2048,9 @@ function onLogClick(e) {
   if (btn.dataset.act === 'paid') {
     if (!state.paidUpToDate || entry.date > state.paidUpToDate) state.paidUpToDate = entry.date;
     state.entries.forEach(x => { if (x.date <= entry.date) x.paidExclude = false; });
-    save(); renderLog(); updatePaidPill(); renderIncome();
+    const saved = save(); renderLog(); updatePaidPill(); renderIncome();
     if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-    toast(`Paid up to ${fmtDate(entry.date)} — all days up to it are now greyed out and locked.`);
+    if (saved) toast(`Paid up to ${fmtDate(entry.date)} — all days up to it are now greyed out and locked.`);
   } else if (btn.dataset.act === 'del') {
     openDeleteEntryPrompt(entry);
   }
@@ -2251,10 +2252,10 @@ function onImport(e) {
       }
       for(const id of Object.keys(sourceMetadata))if(!imported.entries.some(e=>e.id===id))throw Error('Backup has pay details without an entry.');
       state = imported; payDraft=metadata;
-      save();
+      const saved = save();
       $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
       renderAll();
-      toast('Backup imported.');
+      if (saved) toast('Backup imported.');
     } catch (err) {
       alert('Could not import: ' + (err.message || 'that file does not look like a backup from this app.'));
     }
@@ -2283,6 +2284,20 @@ function initialTheme() {
 
 /* ---------- report ---------- */
 let lastReport = null;
+// A generated report belongs to one worker and must not outlive that session.
+function clearCurrentReport() {
+  lastReport = null;
+  $('report-area').innerHTML = '';
+  $('report-actions').classList.add('hidden');
+  document.body.classList.remove('has-report');
+}
+function refreshCurrentReport() {
+  if (lastReport && myUser) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
+}
+function clearSensitiveFields() {
+  document.querySelectorAll('input[type="password"]').forEach(el => { el.value = ''; });
+  ['glf-code','wpf-code','gaf-code','af-code'].forEach(id => { const el=$(id); if(el) el.value=''; });
+}
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function reportRange() {
@@ -3042,6 +3057,8 @@ function gateErr(msg) { const e = $('gate-err'); if (e) e.textContent = msg || '
 const APP_TABS = ['new', 'log', 'income', 'report', 'backup', 'password'];
 
 async function enterApp(user, freshFile) {
+  clearCurrentReport();
+  clearSensitiveFields();
   myUser = user;
   isAdmin = false;
   if (freshFile) gData = freshFile;
@@ -3101,6 +3118,8 @@ async function enterApp(user, freshFile) {
   if(pendingMigration)renderMigration(); else cloudSync();
 }
 function enterAdmin() {
+  clearCurrentReport();
+  clearSensitiveFields();
   adminLedger=null;
   myUser = null;
   isAdmin = true;
@@ -3132,7 +3151,8 @@ function logout() {
   if (nm && !confirm('Log out of ' + nm + '?')) return;
   resetRequestSerial++; resetFlow = null;
   keyOperationSerial++; // Ignore a key verification that finishes after logout.
-  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt();
+  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closeNotePop();
+  clearCurrentReport(); clearSensitiveFields();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
@@ -3880,9 +3900,9 @@ $('i-mark-paid').addEventListener('click', () => {
   if (!open.length) { toast(inRange.length ? 'All entries in this range are already paid.' : 'No entries in this range.'); return; }
   if (!confirm(`Mark work records from ${fmtDate(from)} to ${fmtDate(to)} as paid?\n\n${open.length} open ${open.length === 1 ? 'entry' : 'entries'} will be marked paid. Records outside this range will not be changed.`)) return;
   open.forEach(e => { e.paid = true; e.paidExclude = false; });
-  save(); renderLog(); updatePaidPill(); renderIncome();
+  const saved = save(); renderLog(); updatePaidPill(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  toast(`${open.length} ${open.length === 1 ? 'entry' : 'entries'} marked paid.`);
+  if (saved) toast(`${open.length} ${open.length === 1 ? 'entry' : 'entries'} marked paid.`);
 });
 document.querySelectorAll('.presets button[data-range]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.range, $('i-from'), $('i-to'), renderIncome)));
 document.querySelectorAll('.presets button[data-range-report]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.rangeReport, $('r-from'), $('r-to'))));
@@ -3890,9 +3910,9 @@ $('reset-paid').addEventListener('click', () => {
   if (!state.paidUpToDate && !state.entries.some(e => e.paid === true)) return;
   if (!confirm('Reset ALL paid statuses, including paid ranges and the paid-up-to date?')) return;
   clearPaid(state);
-  save(); renderLog(); updatePaidPill(); renderIncome();
+  const saved = save(); renderLog(); updatePaidPill(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  toast('Paid status reset.');
+  if (saved) toast('Paid status reset.');
 });
 $('log-list').addEventListener('click', onLogClick);
 $('pkg-list').addEventListener('change', onPkgChange);
