@@ -412,6 +412,38 @@
     #tab-password .settings-block{max-width:800px}
     .get-app{margin-top:22px}
   }
+
+  /* Print-only frame and table grid. Screen layout and exported values stay unchanged. */
+  @media print {
+    body.has-report #report-area .report, .report {
+      border:1px solid #9aaab6;border-radius:0;padding:12px;max-width:none;overflow:visible;
+      -webkit-box-decoration-break:clone;box-decoration-break:clone;
+    }
+    body.has-report #report-area .rep-table, .report .rep-table {
+      width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px;line-height:1.3;
+    }
+    body.has-report #report-area .rep-table th, body.has-report #report-area .rep-table td,
+    .report .rep-table th, .report .rep-table td {
+      border:0.7px solid #a8b5bf;padding:4px 3px;color:#17212a;
+      overflow-wrap:anywhere;word-break:normal !important;vertical-align:top;
+    }
+    body.has-report #report-area .rep-table th, .report .rep-table th {font-size:8px;letter-spacing:0;color:#17212a;}
+    body.has-report #report-area .rep-table tr.rp-paid td, .report .rep-table tr.rp-paid td {opacity:1;}
+    body.has-report #report-area .rep-table thead, .report .rep-table thead {display:table-header-group;}
+    body.has-report #report-area .rep-table tr, .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
+    body.has-report #report-area .report h3, .report h3 {break-after:avoid;page-break-after:avoid;}
+    .report .rep-table.detail th:nth-child(1),.report .rep-table.detail td:nth-child(1){width:10%}
+    .report .rep-table.detail th:nth-child(2),.report .rep-table.detail td:nth-child(2){width:16%}
+    .report .rep-table.detail th:nth-child(3),.report .rep-table.detail td:nth-child(3){width:8%}
+    .report .rep-table.detail th:nth-child(4),.report .rep-table.detail td:nth-child(4){width:8%}
+    .report .rep-table.detail th:nth-child(5),.report .rep-table.detail td:nth-child(5){width:7%}
+    .report .rep-table.detail th:nth-child(6),.report .rep-table.detail td:nth-child(6){width:13%}
+    .report .rep-table.detail th:nth-child(7),.report .rep-table.detail td:nth-child(7){width:9%}
+    .report .rep-table.detail th:nth-child(8),.report .rep-table.detail td:nth-child(8){width:9%}
+    .report .rep-table.detail th:nth-child(9),.report .rep-table.detail td:nth-child(9){width:11%}
+    .report .rep-table.detail th:nth-child(10),.report .rep-table.detail td:nth-child(10){width:9%}
+  }
+
 </style>
 </head>
 <body>
@@ -870,7 +902,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-15</small></footer>
+  <footer><small>Website build: sync-pay-16</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2546,18 +2578,18 @@ function buildReportBody(from, to) {
   ${Object.keys(months).length > 1 ? `
   <h3>Monthly summary</h3>
   <table class="rep-table">
-    <tr><th>Month</th><th>Days</th><th>Hours</th><th>❄ double</th></tr>
-    ${monthRows}
+    <thead><tr><th>Month</th><th>Days</th><th>Hours</th><th>❄ double</th></tr></thead>
+    <tbody>${monthRows}</tbody>
   </table>` : ''}
   <h3>Day-by-day details</h3>
-  <table class="rep-table">
-    <tr><th>Date</th><th>Tour package</th><th>Payable hours</th><th>Day type</th><th>Status</th><th>Note</th><th>Actual hours</th><th>Multiplier</th><th>Rate basis</th><th>Estimated pay</th></tr>
-    ${dayRows}
+  <table class="rep-table detail">
+    <thead><tr><th>Date</th><th>Tour package</th><th>Payable hours</th><th>Day type</th><th>Status</th><th>Note</th><th>Actual hours</th><th>Multiplier</th><th>Rate basis</th><th>Estimated pay</th></tr></thead>
+    <tbody>${dayRows}</tbody>
   </table>
   <h3>Per-tour breakdown</h3>
   <table class="rep-table">
-    <tr><th>Tour package</th><th>Times</th><th>Total hours</th><th>Share</th></tr>
-    ${tourRows}
+    <thead><tr><th>Tour package</th><th>Times</th><th>Total hours</th><th>Share</th></tr></thead>
+    <tbody>${tourRows}</tbody>
   </table>
   <div class="rep-foot">❄ ${brand()} — hours include ❄ double-day multipliers (Sundays &amp; Finnish public holidays). Entry pay is unrounded; the total rounds upward once to the next cent.</div>`;
 }
@@ -2585,6 +2617,37 @@ const REPORT_DOC_CSS = `
   .empty{padding:26px;text-align:center;color:#5c7488;border:1px dashed #d9e6f0;border-radius:12px}
   .rep-foot{margin-top:18px;color:#5c7488;font-size:12px;text-align:center}
   @media print{body{padding:0}.report{border:none;padding:0;max-width:none}}
+
+  /* Print-only frame and table grid. Screen layout and exported values stay unchanged. */
+  @media print {
+    body.has-report #report-area .report, .report {
+      border:1px solid #9aaab6;border-radius:0;padding:12px;max-width:none;overflow:visible;
+      -webkit-box-decoration-break:clone;box-decoration-break:clone;
+    }
+    body.has-report #report-area .rep-table, .report .rep-table {
+      width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px;line-height:1.3;
+    }
+    body.has-report #report-area .rep-table th, body.has-report #report-area .rep-table td,
+    .report .rep-table th, .report .rep-table td {
+      border:0.7px solid #a8b5bf;padding:4px 3px;color:#17212a;
+      overflow-wrap:anywhere;word-break:normal !important;vertical-align:top;
+    }
+    body.has-report #report-area .rep-table th, .report .rep-table th {font-size:8px;letter-spacing:0;color:#17212a;}
+    body.has-report #report-area .rep-table tr.rp-paid td, .report .rep-table tr.rp-paid td {opacity:1;}
+    body.has-report #report-area .rep-table thead, .report .rep-table thead {display:table-header-group;}
+    body.has-report #report-area .rep-table tr, .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
+    body.has-report #report-area .report h3, .report h3 {break-after:avoid;page-break-after:avoid;}
+    .report .rep-table.detail th:nth-child(1),.report .rep-table.detail td:nth-child(1){width:10%}
+    .report .rep-table.detail th:nth-child(2),.report .rep-table.detail td:nth-child(2){width:16%}
+    .report .rep-table.detail th:nth-child(3),.report .rep-table.detail td:nth-child(3){width:8%}
+    .report .rep-table.detail th:nth-child(4),.report .rep-table.detail td:nth-child(4){width:8%}
+    .report .rep-table.detail th:nth-child(5),.report .rep-table.detail td:nth-child(5){width:7%}
+    .report .rep-table.detail th:nth-child(6),.report .rep-table.detail td:nth-child(6){width:13%}
+    .report .rep-table.detail th:nth-child(7),.report .rep-table.detail td:nth-child(7){width:9%}
+    .report .rep-table.detail th:nth-child(8),.report .rep-table.detail td:nth-child(8){width:9%}
+    .report .rep-table.detail th:nth-child(9),.report .rep-table.detail td:nth-child(9){width:11%}
+    .report .rep-table.detail th:nth-child(10),.report .rep-table.detail td:nth-child(10){width:9%}
+  }
 `;
 function reportDoc() {
   const { from, to } = lastReport;
