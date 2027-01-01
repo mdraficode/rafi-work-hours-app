@@ -918,7 +918,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-21</small></footer>
+  <footer><small>Website build: sync-pay-22</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2485,6 +2485,14 @@ function initialTheme() {
 
 /* ---------- report ---------- */
 let lastReport = null;
+let reportPrintTitleRestore = null;
+// Keep filenames readable while avoiding illegal path characters and excessive byte length.
+function reportFileBase(workerName,from,to) {
+  const cleaned=String(workerName||'').replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/g,'_')
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/g,'');
+  const name=Array.from(cleaned).slice(0,45).join('').trim() || 'Worker';
+  return name+"'s Work Hour Report "+from+' → '+to;
+}
 let reportScrollFrame = 0;
 let reportScrollDirection = 'down';
 let reportScrollAnchor = 0;
@@ -2536,6 +2544,7 @@ function scrollToReportActions() {
 }
 // A generated report belongs to one worker and must not outlive that session.
 function clearCurrentReport() {
+  if(reportPrintTitleRestore)reportPrintTitleRestore();
   closeReportDownload(false);
   lastReport = null;
   $('report-area').innerHTML = '';
@@ -2707,7 +2716,7 @@ const REPORT_DOC_CSS = `
 `;
 function reportDoc() {
   const { from, to } = lastReport;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${brand()} — Report ${fmtDate(from)} – ${fmtDate(to)}</title><style>${REPORT_DOC_CSS}</style></head><body><div class="report">${buildReportBody(from, to)}</div></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(reportFileBase(myUser && myUser.name,from,to))}</title><style>${REPORT_DOC_CSS}</style></head><body><div class="report">${buildReportBody(from, to)}</div></body></html>`;
 }
 function csvCell(v) { v = String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function reportCSV() {
@@ -2740,11 +2749,15 @@ function loadXLSX() {
 const XCOL = i => String.fromCharCode(65 + i);
 async function downloadReportXLSX() {
   if (!lastReport) { toast('Generate the report first, then download it as Excel.'); return; }
-  await downloadXLSXFor(state, lastReport.from, lastReport.to, null);
+  const user=myUser, report=lastReport, journal=workerJournal;
+  if(!user)return;
+  await downloadXLSXFor(state,report.from,report.to,user.name,payDraft,
+    ()=>myUser===user && lastReport===report && workerJournal===journal);
 }
-async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
+async function downloadXLSXFor(rec, from, to, title, metadata=payDraft, stillCurrent=null) {
   let XLSX;
   try { XLSX = await loadXLSX(); } catch (e) { toast('⚠ ' + e.message); return; }
+  if(stillCurrent && !stillCurrent())return;
   const inR = (rec.entries || []).filter(x => x.date >= from && x.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
   const paidUntil = rec.paidUpToDate;
@@ -2872,8 +2885,7 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   XLSX.utils.book_append_sheet(wb, ws, 'Work Log');
   XLSX.utils.book_append_sheet(wb, ms, 'Monthly');
   XLSX.utils.book_append_sheet(wb, ns, 'Notes');
-  const slug = title ? (title.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'worker') + '_' : '';
-  XLSX.writeFile(wb, 'rafi-report_' + slug + from + '_to_' + to + '.xlsx');
+  XLSX.writeFile(wb, reportFileBase(title || (myUser && myUser.name),from,to) + '.xlsx');
   toast('Excel report downloaded.');
 }
 function downloadFile(name, content, type) {
@@ -4323,9 +4335,10 @@ if(typeof ResizeObserver==='function'){
 $('r-generate').addEventListener('click', generateReport);
 $('r-print').addEventListener('click', printReport);
 function printReport() {
-  const job = 'Work Hour Records report '
-    + (lastReport ? lastReport.from + ' \u2192 ' + lastReport.to : '');
-  // inside the Android app the WebView cannot print by itself — hand it to the system print service
+  if(!lastReport || !myUser){toast('Generate the report first.');return;}
+  const job=reportFileBase(myUser.name,lastReport.from,lastReport.to);
+  if(reportPrintTitleRestore)reportPrintTitleRestore();
+  // Android uses the print job and document name as its suggested PDF filename.
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.printPage === 'function') {
       window.AndroidBridge.printPage(job);
@@ -4333,19 +4346,34 @@ function printReport() {
       return;
     }
   } catch (e) { /* fall back to the browser print below */ }
-  if (typeof window.print === 'function') { window.print(); return; }
+  if (typeof window.print === 'function') {
+    const previous=document.title;
+    let timer;
+    const restore=()=>{
+      window.removeEventListener('afterprint',restore);clearTimeout(timer);
+      if(document.title===job)document.title=previous;
+      if(reportPrintTitleRestore===restore)reportPrintTitleRestore=null;
+    };
+    reportPrintTitleRestore=restore;
+    document.title=job;
+    window.addEventListener('afterprint',restore);
+    // Browsers normally send afterprint; this avoids leaving a temporary title forever.
+    timer=setTimeout(restore,300000);
+    try { window.print(); } catch(e) { restore(); toast('Could not open the print dialog.'); }
+    return;
+  }
   toast('This browser cannot print. Use \u201cDownload HTML\u201d and print that file instead.');
 }
 $('r-html').addEventListener('click', () => {
   closeReportDownload();
   if (!lastReport) return;
-  downloadFile('rafi-report_' + lastReport.from + '_to_' + lastReport.to + '.html', reportDoc(), 'text/html');
+  downloadFile(reportFileBase(myUser && myUser.name,lastReport.from,lastReport.to) + '.html', reportDoc(), 'text/html');
   toast('Report downloaded.');
 });
 $('r-csv').addEventListener('click', () => {
   closeReportDownload();
   if (!lastReport) return;
-  downloadFile('rafi-report_' + lastReport.from + '_to_' + lastReport.to + '.csv', reportCSV(), 'text/csv');
+  downloadFile(reportFileBase(myUser && myUser.name,lastReport.from,lastReport.to) + '.csv', reportCSV(), 'text/csv');
   toast('CSV downloaded.');
 });
 $('r-xlsx').addEventListener('click', () => { closeReportDownload(); downloadReportXLSX(); });
