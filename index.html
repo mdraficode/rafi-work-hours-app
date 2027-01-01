@@ -544,6 +544,7 @@
       <div class="field"><label for="f-custom-name">Custom package name</label><input id="f-custom-name" type="text" maxlength="120" placeholder="Enter a name"></div>
     </div>
     <div id="day-badge" class="badge normal"></div>
+    <p class="hint">Worked hours are rounded to the nearest 0.01 hour (half rounds up) before the day multiplier.</p>
   </section>
 
   <!-- ============ WORK LOG ============ -->
@@ -859,7 +860,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-11</small></footer>
+  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-12</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -873,8 +874,47 @@ const DAY_S = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtNum = x => String(Number(Number(x).toFixed(2)));
 const fmtDate = k => { const p = k.split('-').map(Number); return p[2] + '.' + p[1] + '.' + p[0]; };
 const fmtDateLong = k => DAY_S[parseKey(k).getDay()] + ', ' + fmtDate(k);
-const EUR = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
-const eurFmt = x => EUR.format(x);
+// Decimal amounts are calculated from the decimal representations, not binary
+// floating-point products. Round UP only when displaying a final euro total.
+const pow10 = n => BigInt(10) ** BigInt(n);
+function decimalParts(value) {
+  const str=String(value).trim().toLowerCase();
+  const m=/^([+-]?)(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/.exec(str);
+  if(!m)throw Error('Invalid decimal value');
+  let scale=(m[3]||'').length-Number(m[4]||0);
+  if(!Number.isInteger(scale)||Math.abs(scale)>400)throw Error('Decimal value out of range');
+  let n=BigInt((m[1]==='-'?'-':'')+(m[2]+(m[3]||'')));
+  if(scale<0){n*=pow10(-scale);scale=0;}
+  return {n,scale};
+}
+function decimalText(n,scale){
+  const negative=n<BigInt(0);let digits=(negative?-n:n).toString();
+  if(scale){digits=digits.padStart(scale+1,'0');digits=digits.slice(0,-scale)+'.'+digits.slice(-scale);digits=digits.replace(/0+$/,'').replace(/\.$/,'');}
+  return (negative?'-':'')+digits;
+}
+function decimalAdd(a,b){const x=decimalParts(a),y=decimalParts(b),s=Math.max(x.scale,y.scale);return decimalText(x.n*pow10(s-x.scale)+y.n*pow10(s-y.scale),s);}
+function decimalMultiply(a,b){const x=decimalParts(a),y=decimalParts(b);return decimalText(x.n*y.n,x.scale+y.scale);}
+function ceilCents(v){
+  const d=decimalParts(v);if(d.scale<=2)return decimalText(d.n*pow10(2-d.scale),2);
+  const div=pow10(d.scale-2);let n=d.n/div;
+  if(d.n>BigInt(0)&&d.n%div!==BigInt(0))n+=BigInt(1);
+  return decimalText(n,2);
+}
+function formatEuro(v,finalTotal=true){
+  const text=finalTotal?ceilCents(v):decimalText(decimalParts(v).n,decimalParts(v).scale);
+  const negative=text.startsWith('-'),abs=negative?text.slice(1):text;
+  let [whole,fraction='']=abs.split('.');whole=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  return (negative?'-':'')+'€'+whole+'.'+fraction.padEnd(2,'0');
+}
+const eurFmt = x => formatEuro(x,true);
+const eurLineFmt = x => formatEuro(x,false);
+// Inputs are rounded to hundredths with decimal half-up, never via x*100.
+function roundHundredth(value){
+  const d=decimalParts(value);if(d.n<BigInt(0))return NaN;
+  let n;if(d.scale<=2)n=d.n*pow10(2-d.scale);else {const div=pow10(d.scale-2);n=d.n/div;if((d.n%div)*BigInt(2)>=div)n+=BigInt(1);}
+  if(n>BigInt(Number.MAX_SAFE_INTEGER))return NaN;
+  return Number(n)/100;
+}
 const parseNum = v => { const x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; };
 
 /* Easter (anonymous Gregorian computus) */
@@ -1019,7 +1059,8 @@ function clearPaid(rec) {
 let state = emptyRecord();
 function normRate(v) {                      // positive number, or null when not set
   const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+  if(!Number.isFinite(n)||n<=0)return null;
+  const rounded=roundHundredth(n);return rounded>0?rounded:null;
 }
 // Work entries link to a package by stable ID; keep the saved name for deleted or unlinked packages.
 function entryTourName(entry) {
@@ -1039,12 +1080,15 @@ function entryRate(entry, fallbackRate, metadata=payDraft) {   // package rate w
   const f = Number(fallbackRate);
   return Number.isFinite(f) && f > 0 ? f : null;
 }
-function entryMoney(entry, fallbackRate, metadata=payDraft) {  // hours x that entry's rate
-  const r = entryRate(entry, fallbackRate, metadata);
-  return r == null ? 0 : entry.hours * r;
+function entryMoneyExact(entry, fallbackRate, metadata=payDraft) {
+  const r=entryRate(entry,fallbackRate,metadata);
+  return r==null?'0':decimalMultiply(entry.hours,r);
+}
+function entryMoney(entry, fallbackRate, metadata=payDraft) {
+  return Number(entryMoneyExact(entry,fallbackRate,metadata));
 }
 function moneyFor(entries, fallbackRate, metadata=payDraft) {
-  return (entries || []).reduce((sum, e) => sum + entryMoney(e, fallbackRate, metadata), 0);
+  return (entries||[]).reduce((sum,e)=>decimalAdd(sum,entryMoneyExact(e,fallbackRate,metadata)),'0');
 }
 let gTours = DEFAULT_TOURS.map(t => ({ ...t }));
 let gData = null;
@@ -1117,12 +1161,12 @@ return {mergeRecords};
 const payModule=(()=>{
 /* Staging prototype only. Does not change live app or existing records. */
 function positiveNumber(n,label){if(typeof n!=='number'||!Number.isFinite(n)||n<=0)throw Error(label+' must be a finite positive number');return n;}
-function round2(n){return Math.round((n+Number.EPSILON)*100)/100;}
+function round2(n){return roundHundredth(n);}
 function createPaySnapshot({actualHours,multiplier,rate,payableHours}){
   const actual=round2(positiveNumber(actualHours,'actual hours'));
   const mult=positiveNumber(multiplier,'multiplier');
   const hourly=round2(positiveNumber(rate,'rate'));
-  const expected=round2(actual*mult);
+  const expected=round2(decimalMultiply(actual,mult));
   const payable=round2(positiveNumber(payableHours,'payable hours'));
   if (!(actual>0&&hourly>0&&expected>0&&payable>0) || !Number.isFinite(expected)) throw Error('values must be representable at two decimals');
   return {actualHours:actual,multiplier:mult,payableHours:payable,rateSnapshot:hourly,manualAdjustment:payable!==expected};
@@ -1217,7 +1261,7 @@ const rateReviewModule=(()=>{
 // before that entry first reached the server. No historical rate is inferred.
 const clone=x=>JSON.parse(JSON.stringify(x));
 const stable=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
-const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0?Math.round(x*100)/100:null;
+const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0?(roundHundredth(x)||null):null;
 function currentRate(entry,record,tours){
  if(entry.tourId){
   const tour=Array.isArray(tours)?tours.find(t=>t.id===entry.tourId):null;
@@ -1643,7 +1687,7 @@ function recalcHours() {
   const custom = $('f-tour').value === CUSTOM_TOUR;
   $('f-custom-fields').classList.toggle('hidden', !custom);
   const entered=parseNum($('f-hours').value);
-  const actual=Number.isFinite(entered) ? Math.round(entered*100)/100 : 0;
+  const actual=Number.isFinite(entered) ? roundHundredth(entered) : 0;
   const info=key ? doubleInfo(key) : {double:false,label:''};
   const payable=Math.round(actual*(info.double?2:1)*100)/100;
   const badge=$('day-badge');
@@ -1814,8 +1858,8 @@ function renderIncome() {
   $('i-break').textContent = inR.length
     ? `Range ${fmtDate(from)} – ${fmtDate(to)} · of which ❄ double days: ${fmtNum(dbl)} h · regular days: ${fmtNum(total - dbl)} h`
     : 'No logged days in this range yet.';
-  const rate = parseNum($('i-rate').value);
-  const earn = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+  const rate = state.hourlyRate;
+  const earn = moneyFor(inR,rate);
   const priced = inR.filter(x => entryRate(x, rate) != null).length;
   const unpriced = inR.length - priced;
   $('i-total').textContent = !inR.length ? '—' : unpriced ? 'Incomplete — rate or pay details need review' : eurFmt(earn);
@@ -1824,6 +1868,7 @@ function renderIncome() {
     const legacy=inR.filter(x=>!payDraft[x.id]).length, saved=inR.filter(x=>!!payDraft[x.id] && entryRate(x,rate)!=null).length;
     note.textContent = payUnavailable ? 'Pay details are unavailable or a previous local cache needs review; earnings are incomplete.' : saved + ' entries use saved hourly rates. ' + legacy + ' legacy entries use current-rate estimates; their actual hours are unknown.';
     if (unpriced) note.textContent += ' ⚠ ' + unpriced + ' entries need a rate or pay-detail review; total is incomplete.';
+    note.textContent += ' Earnings totals round upward to the next cent after adding the unrounded entries.';
   }
 }
 function renderPackages() {
@@ -1872,13 +1917,13 @@ function addEntry() {
   if (!date) { toast('Choose a date first.'); return; }
   if (!tour && !custom) { toast('Choose a tour package first.'); return; }
   if (custom && !customName) { toast('Enter a custom package name.'); $('f-custom-name').focus(); return; }
-  const actual=Math.round(h*100)/100;
+  const actual=Number.isFinite(h) ? roundHundredth(h) : NaN;
   if (!Number.isFinite(actual) || !(actual>0)) { toast('Enter the hours you worked (at least 0.01).'); return; }
   const multiplier=doubleInfo(date).double?2:1;
   const hours=Math.round(actual*multiplier*100)/100;
   if (!Number.isFinite(hours) || !(hours>0)) { toast('Hours are invalid.'); return; }
   const name = custom ? customName : tour.name;
-  const entry={ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours };
+  const entry={ id: newId(), date, tourId: custom ? '' : tour.id, tourName: name, hours, paidExclude:true };
   const rate=entryRate(entry,state.hourlyRate);
   if (!(rate > 0)) { toast('An hourly rate is required before adding a new entry.'); return; }
   try { payDraft[entry.id]=sidecarModule.makeMetadata(entry,{actualHours:actual,multiplier,rate,payableHours:hours}); }
@@ -2024,7 +2069,7 @@ function saveEntryEditor() {
     error.textContent = 'This entry changed while editing. Cancel and open it again to avoid overwriting newer changes.'; return;
   }
   const date = $('edit-date').value, choice = $('edit-tour').value;
-  const h = parseNum($('edit-hours').value), hours = Math.round(h * 100) / 100;
+  const h = parseNum($('edit-hours').value), hours = Number.isFinite(h) ? roundHundredth(h) : NaN;
   const tour = gTours.find(t => t.id === choice);
   const customName = $('edit-custom-name').value.trim().replace(/\s+/g, ' ');
   if (!date || !$('edit-date').validity.valid) { error.textContent = 'Choose a valid date.'; return; }
@@ -2050,7 +2095,7 @@ function saveEntryEditor() {
   entry.hours = hours; entry.note = $('edit-note').value.trim();
   if(nextMeta)payDraft[entry.id]=nextMeta;
   // Keep the entry Open even if its new date falls inside an older paid-up-to range.
-  entry.paid = false; entry.paidExclude = !!(state.paidUpToDate && date <= state.paidUpToDate);
+  entry.paid = false; entry.paidExclude = true;
   closeEntryEditor(); const saved = save(); renderLog(); renderIncome(); updatePaidPill();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
   if (saved) toast('Work entry updated.');
@@ -2133,11 +2178,12 @@ function onPkgChange(e) {
     resizePackageName(el);
   } else if (el.classList.contains('pkg-hours')) {
     const v = parseNum(el.value);
-    if (v > 0) { tour.hours = Math.round(v * 100) / 100; saveTours(); fillTourSelect(); }
+    if (v > 0 && roundHundredth(v)>0) { tour.hours = roundHundredth(v); saveTours(); fillTourSelect(); }
     else el.value = tour.hours;
   } else if (el.classList.contains('pkg-rate')) {
     const v = parseNum(el.value);
-    tour.rate = v > 0 ? Math.round(v * 100) / 100 : null;   // empty = worker's own rate
+    if(v>0 && !(roundHundredth(v)>0)){el.value=tour.rate!=null?tour.rate:'';toast('Rate must round to at least 0.01 €/h.');return;}
+    tour.rate = v > 0 ? roundHundredth(v) : null;   // empty = worker's own rate
     el.value = tour.rate != null ? tour.rate : '';
     saveTours(); fillTourSelect();
   }
@@ -2157,7 +2203,7 @@ function addPackage() {
   const h = parseNum($('p-hours').value);
   if (!name) { toast('Give the new package a name.'); return; }
   if (!(h > 0)) { toast('Enter the default hours for the new package.'); return; }
-  gTours.push({ id: 't' + newId(), name, hours: Math.round(h * 100) / 100 });
+  gTours.push({ id: 't' + newId(), name, hours: roundHundredth(h) });
   $('p-name').value = ''; $('p-hours').value = '';
   saveTours(); renderPackages(); fillTourSelect();
   toast(`Added "${name}" (${fmtNum(h)} h).`);
@@ -2313,7 +2359,7 @@ function confirmImport(ev) {
   closeImportPrompt();
   state=p.imported;payDraft=p.metadata;
   const saved=save();
-  $('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+  $('i-rate').value=state.hourlyRate!=null?String(state.hourlyRate):'';
   renderAll();
   if(saved)toast('Backup imported.');
 }
@@ -2339,6 +2385,7 @@ function onImport(e) {
       if (!data || !Array.isArray(data.entries)) throw new Error('bad');
       if(data.payMetadataUnavailable===true)throw Error('This backup was exported without verified pay details and needs manual review.');
       validateRecordForWrite(data);
+      if(data.entries.some(e=>Number(e.hours)<0))throw Error('Backup contains negative hours; review it before importing.');
       const imported=normalizeRecord(data),sourceMetadata=data.payMetadata||{},metadata={};
       if(typeof sourceMetadata!=='object'||Array.isArray(sourceMetadata))throw Error('Invalid pay metadata');
       mergeModule.mergeRecords(imported,imported,imported); // validates unique IDs
@@ -2420,7 +2467,7 @@ function buildReportBody(from, to) {
   const days = new Set(inR.map(x => x.date)).size;
   const dbl = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const rate = state.hourlyRate;
-  const earnTotal = inR.reduce((sum, x) => sum + entryMoney(x, rate), 0);
+  const earnTotal = moneyFor(inR,rate);
   const pkgRows = inR.filter(x => pkgRate(x.tourId) != null);
   const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
   const rateLabel = 'saved rates for new entries; current-rate estimates for legacy entries';
@@ -2454,8 +2501,8 @@ function buildReportBody(from, to) {
       <td style="max-width:190px;word-break:break-word">${x.note ? esc(x.note) : ''}</td>
       <td>${payDraft[x.id] && entryRate(x,rate)!=null ? fmtNum(payDraft[x.id].actualHours)+' h' : 'Unknown'}</td>
       <td>${payDraft[x.id] && entryRate(x,rate)!=null ? '×'+fmtNum(payDraft[x.id].multiplier)+(payDraft[x.id].manualAdjustment?' (adjusted)':'') : '—'}</td>
-      <td>${entryRate(x,rate)==null ? 'Needs review' : fmtNum(entryRate(x,rate))+' €/h ('+(payDraft[x.id]?'saved':'legacy estimate')+')'}</td>
-      <td>${entryRate(x,rate)==null ? 'Incomplete' : eurFmt(entryMoney(x,rate))}</td></tr>`;
+      <td>${entryRate(x,rate)==null ? 'Needs review' : String(entryRate(x,rate))+' €/h ('+(payDraft[x.id]?'saved':'legacy estimate')+')'}</td>
+      <td>${entryRate(x,rate)==null ? 'Incomplete' : eurLineFmt(entryMoneyExact(x,rate))}</td></tr>`;
   }).join('');
 
   const tours = Object.create(null);
@@ -2496,7 +2543,7 @@ function buildReportBody(from, to) {
     <tr><th>Tour package</th><th>Times</th><th>Total hours</th><th>Share</th></tr>
     ${tourRows}
   </table>
-  <div class="rep-foot">❄ ${brand()} — hours include ❄ double-day multipliers (Sundays &amp; Finnish public holidays).</div>`;
+  <div class="rep-foot">❄ ${brand()} — hours include ❄ double-day multipliers (Sundays &amp; Finnish public holidays). Entry pay is unrounded; the total rounds upward once to the next cent.</div>`;
 }
 function generateReport() {
   const { from, to } = reportRange();
@@ -2537,10 +2584,11 @@ function reportCSV() {
     const info = doubleInfo(x.date);
     const isPaid = entryIsPaid(x, state);
     const m=payDraft[x.id],r=entryRate(x,state.hourlyRate),valid=!!m&&r!=null;
-    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || '',valid?m.actualHours:'',valid?m.multiplier:'',valid?(m.manualAdjustment?'Yes':'No'):'',r==null?'':r,r==null?'Needs review':m?'Saved rate':'Legacy estimate',r==null?'':entryMoney(x,state.hourlyRate)].map(csvCell).join(','));
+    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || '',valid?m.actualHours:'',valid?m.multiplier:'',valid?(m.manualAdjustment?'Yes':'No'):'',r==null?'':r,r==null?'Needs review':m?'Saved rate':'Legacy estimate',r==null?'':entryMoneyExact(x,state.hourlyRate)].map(csvCell).join(','));
   }
   const total = inR.reduce((s, x) => s + x.hours, 0);
-  lines.push(['Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', ''].join(','));
+  const incomplete=inR.some(x=>entryRate(x,state.hourlyRate)==null);
+  lines.push([incomplete?'Total (earnings incomplete)':'Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', '', '', '', '', '', '', incomplete?'':ceilCents(moneyFor(inR,state.hourlyRate))].map(csvCell).join(','));
   return '\uFEFF' + lines.join('\r\n');
 }
 /* ---------- Excel (xlsx) report with live formulas ---------- */
@@ -2574,7 +2622,13 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   const dblH = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const paidH = inR.filter(x => entryIsPaid(x, rec)).reduce((s, x) => s + x.hours, 0);
   const unpriced = inR.filter(x => entryRate(x, rate, metadata) == null).length;
-  const totalE = inR.reduce((sum, x) => sum + entryMoney(x, rate, metadata), 0);
+  const totalE = moneyFor(inR,rate,metadata);
+  const gross = inR.reduce((a,x)=>decimalAdd(a,entryMoneyExact(x,rate,metadata).replace(/^-/,'') ),'0');
+  if(Number(gross)>=1000000 || inR.some(x=>{const rr=entryRate(x,rate,metadata);return decimalParts(x.hours).scale>2 || (rr!=null && decimalParts(rr).scale>6);})){toast('This export needs manual review: amounts are too large or have unsupported decimal precision.');return;}
+  const moneyUnits = n ? 'SUMPRODUCT(ROUND(D2:D'+lastRow+'*100,0),ROUND(I2:I'+lastRow+'*1000000,0))' : '0';
+  // ROUNDUP moves away from zero; use ROUNDDOWN for negative historical totals
+  // to implement mathematical ceiling (toward positive infinity) in both cases.
+  const upTotal = x => 'IF(('+x+')>=0,ROUNDUP(('+x+')/1000000,0),ROUNDDOWN(('+x+')/1000000,0))/100';
 
   // ---- Sheet 1: Work Log
   const ws = {};
@@ -2596,14 +2650,14 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
     put('H', r, { t: 's', v: x.note || '' });
     const rRate = entryRate(x, rate, metadata);                       // package rate first, else the worker's
     if (rRate != null) put('I', r, { t: 'n', v: rRate });
-    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate, metadata), z: '#,##0.00' });
+    put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate, metadata), z: '#,##0.00########' });
     const m=metadata && metadata[x.id],valid=!!m&&rRate!=null;
     if(valid){put('K',r,{t:'n',v:m.actualHours});put('L',r,{t:'n',v:m.multiplier});put('M',r,{t:'s',v:m.manualAdjustment?'Yes':'No'});}
     put('N',r,{t:'s',v:rRate==null?'Needs review':m?'Saved rate':'Legacy estimate'});
   });
   put('A', tRow, { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' });
   put('D', tRow, { t: 'n', f: n ? 'SUM(D2:D' + lastRow + ')' : '0', v: Math.round(totalH * 100) / 100 });
-  put('J', tRow, { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE, z: '#,##0.00' });
+  put('J', tRow, { t: 'n', f: n ? upTotal(moneyUnits) : '0', v: Number(ceilCents(totalE)), z: '#,##0.00' });
   let vr = tRow + 2;
   const setV = (label, cell) => { put('A', vr, { t: 's', v: label }); put('D', vr, cell); vr++; };
   const uniqueDays = new Set(inR.map(x => x.date)).size;
@@ -2615,13 +2669,13 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   setV('Paid hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Paid",D2:D' + lastRow + ')' : '0', v: Math.round(paidH * 100) / 100 });
   setV('Open (unpaid) hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Open",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - paidH) * 100) / 100 });
   if (rate != null) setV('Hourly rate (€/h)', { t: 'n', v: rate });
-  setV('Estimated earnings (€) (sum of column J)', { t: 'n', f: n ? 'SUM(J2:J' + lastRow + ')' : '0', v: totalE, z: '#,##0.00' });
+  setV('Estimated earnings (€) (sum rounded up once)', { t: 'n', f: n ? upTotal(moneyUnits) : '0', v: Number(ceilCents(totalE)), z: '#,##0.00' });
   ws['!ref'] = 'A1:N' + Math.max(vr, tRow);
   ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }, {wch:14}, {wch:12}, {wch:18}, {wch:20}];
 
   // ---- Sheet 2: Monthly
   const ms = {};
-  ['Month', 'Days', 'Hours', '❄ hours (included in Hours)', 'Earnings (€)'].forEach((h, i) => ms[XCOL(i) + 1] = { t: 's', v: h });
+  ['Month', 'Days', 'Hours', '❄ hours (included in Hours)', 'Earnings (€; unrounded)'].forEach((h, i) => ms[XCOL(i) + 1] = { t: 's', v: h });
   const fp = parseKey(from), tp = parseKey(to);
   const months = [];
   let cy = fp.getFullYear(), cm = fp.getMonth() + 1;
@@ -2638,20 +2692,20 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
     const inM = inR.filter(x => { const q = parseKey(x.date); return q.getFullYear() === y && q.getMonth() + 1 === m; });
     const mDays = new Set(inM.map(x => x.date)).size;
     const mDbl = inM.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
-    const mE = inM.reduce((sum, x) => sum + entryMoney(x, rate, metadata), 0);
+    const mE = moneyFor(inM,rate,metadata);
     ms['A' + r] = { t: 's', v: MONTH_NAMES[m - 1] + ' ' + y + (inM.some(x => entryRate(x, rate, metadata) == null) ? ' (earnings incomplete)' : '') };
     ms['B' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '/COUNTIF(' + AR + ',' + AR + '))' : '0', v: mDays };
     ms['C' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + DR + ')' : '0', v: Math.round(inM.reduce((s, x) => s + x.hours, 0) * 100) / 100 };
     ms['D' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*(' + FR + '="Yes")*' + DR + ')' : '0', v: Math.round(mDbl * 100) / 100 };
-    ms['E' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + JR + ')' : '0', v: mE, z: '#,##0.00' };
-    sums.B += mDays; sums.C += inM.reduce((s, x) => s + x.hours, 0); sums.D += mDbl; sums.E += mE;
+    ms['E' + r] = { t: 'n', f: n ? 'SUMPRODUCT(' + condd + '*' + JR + ')' : '0', v: Number(mE), z: '#,##0.00########' };
+    sums.B += mDays; sums.C += inM.reduce((s, x) => s + x.hours, 0); sums.D += mDbl; sums.E = decimalAdd(sums.E,mE);
   });
   const mTot = months.length + 2;
   ms['A' + mTot] = { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' };
   ms['B' + mTot] = { t: 'n', f: months.length ? 'SUM(B2:B' + (mTot - 1) + ')' : '0', v: sums.B };
   ms['C' + mTot] = { t: 'n', f: months.length ? 'SUM(C2:C' + (mTot - 1) + ')' : '0', v: Math.round(sums.C * 100) / 100 };
   ms['D' + mTot] = { t: 'n', f: months.length ? 'SUM(D2:D' + (mTot - 1) + ')' : '0', v: Math.round(sums.D * 100) / 100 };
-  ms['E' + mTot] = { t: 'n', f: months.length ? 'SUM(E2:E' + (mTot - 1) + ')' : '0', v: sums.E, z: '#,##0.00' };
+  ms['E' + mTot] = { t: 'n', f: n ? upTotal(moneyUnits.replaceAll('D2:D',"'Work Log'!D2:D").replaceAll('I2:I',"'Work Log'!I2:I")) : '0', v: Number(ceilCents(sums.E)), z: '#,##0.00' };
   ms['!ref'] = 'A1:E' + mTot;
   ms['!cols'] = [{ wch: 18 }, { wch: 8 }, { wch: 10 }, { wch: 24 }, { wch: 12 }];
 
@@ -2664,9 +2718,10 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
     ...(unpriced ? ['WARNING: ' + unpriced + ' entries have no rate and are excluded from earnings. Totals are incomplete.', ''] : []),
     'HOW TO VERIFY THE CALCULATIONS',
     '1. Sheet "Work Log" has one row per logged entry, exactly as saved in the app. Work days count distinct dates.',
-    '   Column D = hours as logged (already final — the app doubles the DEFAULT hours on ❄ days before saving).',
+    '   Column D = payable hours as saved (the app doubles worked hours on ❄ days when creating a new entry).',
     '   Column F marks ❄ double days (Sundays and Finnish public holidays) for reference only.',
-    '   Column I = hourly rate, Column J = D × I (live formula) = estimated earnings per day.',
+    '   Column I = hourly rate, Column J = D × I (live formula) = unrounded estimated earnings per entry.',
+    '   Earnings totals round upward to the next cent once, after summing; monthly rows retain unrounded values.',
     '   Row "TOTAL" and the block below it are all live formulas (SUM / SUMIF / COUNT) over the table above.',
     '2. Sheet "Monthly" sums the Work Log per month with SUMPRODUCT over real dates — every figure can be traced back.',
     '3. Paid/Open (column G) reflects individual paid marks and the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), including any open exceptions.',
@@ -2996,7 +3051,7 @@ $('migration-apply').addEventListener('click',()=>{
   });
   m.journal.initializeWithDraft(m.remote,m.metadata,desired,metadata);
   workerJournal=m.journal;state=normalizeRecord(desired);payDraft=metadata;payUnavailable=false;pendingMigration=null;
-  writeCache();renderAll();$('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+  writeCache();renderAll();$('i-rate').value=state.hourlyRate!=null?String(state.hourlyRate):'';
   const d=$('migration-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');
   setCloudStatus('saving');scheduleCloudPush();
  }catch(e){$('migration-error').textContent=e.message;}
@@ -3037,7 +3092,7 @@ async function pushToCloud() {
     else {
       state=normalizeRecord(journal.snapshot.local); payDraft=journal.snapshot.localMeta; writeCache();
       syncRecordDateOptions();
-      $('i-rate').value=state.hourlyRate!=null?fmtNum(state.hourlyRate):'';
+      $('i-rate').value=state.hourlyRate!=null?String(state.hourlyRate):'';
       renderLog(); renderIncome(); updatePaidPill();
       if(lastReport) $('report-area').innerHTML=`<div class="report">${buildReportBody(lastReport.from,lastReport.to)}</div>`;
       setCloudStatus(out.status==='synced'?'synced':'saving');
@@ -3201,7 +3256,7 @@ async function enterApp(user, freshFile) {
   APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== 'new'));
   $('gate').classList.add('hidden');
   $('app').classList.remove('hidden');
-  $('i-rate').value = state.hourlyRate != null ? fmtNum(state.hourlyRate) : '';
+  $('i-rate').value = state.hourlyRate != null ? String(state.hourlyRate) : '';
   $('f-date').value = keyOf(new Date());
   resetForgotSteps('wpf', 1);
   const wpfMsg = $('wpf-msg'), wpMsg = $('wp-msg');
@@ -3676,21 +3731,21 @@ function renderWorkers() {
     const metadata=adminLedger ? (adminLedger.workers[u.id]?.entries || {}) : null;
     const st = workerStats(rec, rec.hourlyRate, metadata);
     totH += st.totalHours;
-    if (st.paid != null) totPaid += st.paid;
-    if (st.unpaid != null) totUnpaid += st.unpaid;
+    if (st.paid != null) totPaid = decimalAdd(totPaid,st.paid);
+    if (st.unpaid != null) totUnpaid = decimalAdd(totUnpaid,st.unpaid);
     if (ledgerHasOrphans(rec,metadata) || rec.entries.some(e => entryRate(e, rec.hourlyRate, metadata) == null)) missingRates++;
     return '<div class="worker-row" data-wid="' + u.id + '">' +
       '<div><span class="wname">' + esc(u.name) + '</span> <span class="hint">· worker</span>' +
       '<div class="wstats"><span><b>' + fmtNum(st.totalHours) + ' h</b> total</span><span>' + st.count + ' entries</span>' +
       (st.last ? '<span>last ' + fmtDate(st.last) + '</span>' : '') +
       (rec.paidUpToDate ? '<span>paid up to <b>' + fmtDate(rec.paidUpToDate) + '</b>' + (rec.entries.some(e => e.date <= rec.paidUpToDate && !entryIsPaid(e, rec)) ? ' (with open exceptions)' : '') + '</span>' : '<span>' + rec.entries.filter(e => entryIsPaid(e, rec)).length + ' paid entries</span>') +
-      (rec.hourlyRate != null ? '<span>' + fmtNum(rec.hourlyRate) + ' €/h</span>' : '') + '</div></div>' +
+      (rec.hourlyRate != null ? '<span>' + String(rec.hourlyRate) + ' €/h</span>' : '') + '</div></div>' +
       '<button class="ghost" type="button">View details</button></div>';
   }).join('');
   $('worker-list').innerHTML = rows || '<p class="hint">No worker accounts yet.</p>';
   $('workers-overview').innerHTML = 'All workers: <b>' + fmtNum(totH) + ' h</b> total · ' + users.length + ' account(s)' +
     (totPaid > 0 ? ' · estimated paid <b>' + eurFmt(totPaid) + '</b>' : '') +
-    (totUnpaid > 0.005 ? ' · estimated unpaid <b>' + eurFmt(totUnpaid) + '</b>' : '') +
+    (totUnpaid > 0 ? ' · estimated unpaid <b>' + eurFmt(totUnpaid) + '</b>' : '') +
     (missingRates ? ' · ⚠ estimates incomplete: missing rates for ' + missingRates + ' worker(s)' : '');
   if (selectedWorkerId && !users.some(u => u.id === selectedWorkerId)) {
     selectedWorkerId = null;
@@ -3705,12 +3760,12 @@ function renderWorkerDetail(u, rec) {
     (ledgerHasOrphans(rec,metadata) ? '<p class="hint err">Pay details exist for a missing entry. Review and recovery are required; earnings are incomplete.</p>' : '') +
     '<div class="wd-stat"><div class="hint">Total hours</div><b>' + fmtNum(st.totalHours) + ' h</b></div>' +
     '<div class="wd-stat"><div class="hint">Entries</div><b>' + st.count + '</b></div>' +
-    '<div class="wd-stat"><div class="hint">Hourly rate</div><b>' + (rec.hourlyRate != null ? fmtNum(rec.hourlyRate) + ' €/h' : '—') + '</b></div>' +
+    '<div class="wd-stat"><div class="hint">Hourly rate</div><b>' + (rec.hourlyRate != null ? String(rec.hourlyRate) + ' €/h' : '—') + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Paid up to</div><b>' + (rec.paidUpToDate ? fmtDate(rec.paidUpToDate) + (rec.entries.some(e => e.date <= rec.paidUpToDate && !entryIsPaid(e, rec)) ? ' (exceptions open)' : '') : 'not yet') + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Paid (est.)</div><b>' + (st.paid != null ? eurFmt(st.paid) : '—') + '</b></div>' +
     '<div class="wd-stat"><div class="hint">Unpaid (est.)</div><b>' + (st.unpaid != null ? eurFmt(st.unpaid) : '—') + '</b></div>';
   $('wd-paid').value = rec.paidUpToDate || '';
-  $('wd-rate').value = rec.hourlyRate != null ? fmtNum(rec.hourlyRate) : '';
+  $('wd-rate').value = rec.hourlyRate != null ? String(rec.hourlyRate) : '';
   $('wd-del').classList.add('hidden');
   $('wd-del-pass').value = '';
   $('wd-del-msg').textContent = '';
@@ -3876,8 +3931,8 @@ $('wd-setpaid').addEventListener('click', () => {
 });
 $('wd-setrate').addEventListener('click', () => {
   const r = parseNum($('wd-rate').value);
-  if (!(r > 0)) { toast('Enter an hourly rate above zero.'); return; }
-  workerDetailSave((rec) => { rec.hourlyRate = Math.round(r * 100) / 100; },
+  if (!(r > 0) || !(roundHundredth(r)>0)) { toast('Enter a rate of at least 0.01 €/h.'); return; }
+  workerDetailSave((rec) => { rec.hourlyRate = roundHundredth(r); },
     'chore: hourly rate for worker', 'Hourly rate updated.');
 });
 $('wd-unpaid').addEventListener('click', () => {
