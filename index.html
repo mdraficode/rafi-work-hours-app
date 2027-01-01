@@ -435,6 +435,11 @@
       -webkit-box-decoration-break:clone; box-decoration-break:clone;
     }
     .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
+    /* Give the tour heading and names enough room without crowding Times. */
+    .report .tour-breakdown col:nth-child(1) {width:31%}
+    .report .tour-breakdown col:nth-child(2) {width:20%}
+    .report .tour-breakdown col:nth-child(3) {width:28%}
+    .report .tour-breakdown col:nth-child(4) {width:21%}
     .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
     .report .rep-table thead {display:table-header-group;}
     .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
@@ -918,7 +923,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-22</small></footer>
+  <footer><small>Website build: sync-pay-23</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2652,7 +2657,8 @@ function buildReportBody(from, to) {
     <tbody>${dayRows}</tbody>
   </table>
   <h3>Per-tour breakdown</h3>
-  <table class="rep-table">
+  <table class="rep-table tour-breakdown">
+    <colgroup><col><col><col><col></colgroup>
     <thead><tr><th>Tour package</th><th>Times</th><th>Total hours</th><th>Share</th></tr></thead>
     <tbody>${tourRows}</tbody>
   </table>
@@ -2695,6 +2701,11 @@ const REPORT_DOC_CSS = `
       -webkit-box-decoration-break:clone; box-decoration-break:clone;
     }
     .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
+    /* Give the tour heading and names enough room without crowding Times. */
+    .report .tour-breakdown col:nth-child(1) {width:31%}
+    .report .tour-breakdown col:nth-child(2) {width:20%}
+    .report .tour-breakdown col:nth-child(3) {width:28%}
+    .report .tour-breakdown col:nth-child(4) {width:21%}
     .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
     .report .rep-table thead {display:table-header-group;}
     .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
