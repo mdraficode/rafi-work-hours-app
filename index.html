@@ -415,8 +415,15 @@
 
 
 
-  @page { margin: 12mm; }
+  @page { margin: 0; }
   @media print {
+    /* Keep space even if the Android print adapter ignores @page margins.
+       Clone the padding on every printed page, with no visible border. */
+    body.has-report #report-area .report, .report {
+      box-sizing:border-box; width:100%; max-width:none; overflow:visible;
+      border:0; border-radius:0; padding:12mm; margin:0;
+      -webkit-box-decoration-break:clone; box-decoration-break:clone;
+    }
     .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
     .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
     .report .rep-table thead {display:table-header-group;}
@@ -891,7 +898,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-17</small></footer>
+  <footer><small>Website build: sync-pay-18</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2594,8 +2601,15 @@ const REPORT_DOC_CSS = `
   .empty{padding:26px;text-align:center;color:#5c7488;border:1px dashed #d9e6f0;border-radius:12px}
   .rep-foot{margin-top:18px;color:#5c7488;font-size:12px;text-align:center}
   @media print{body{padding:0}.report{border:none;padding:0;max-width:none}}
-  @page { margin: 12mm; }
+  @page { margin: 0; }
   @media print {
+    /* Keep space even if the Android print adapter ignores @page margins.
+       Clone the padding on every printed page, with no visible border. */
+    body.has-report #report-area .report, .report {
+      box-sizing:border-box; width:100%; max-width:none; overflow:visible;
+      border:0; border-radius:0; padding:12mm; margin:0;
+      -webkit-box-decoration-break:clone; box-decoration-break:clone;
+    }
     .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
     .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
     .report .rep-table thead {display:table-header-group;}
