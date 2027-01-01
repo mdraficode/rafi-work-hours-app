@@ -185,6 +185,12 @@
   .pill.cloud.warn{background:var(--dbl-bg);border-color:var(--dbl-line);color:var(--dbl)}
   /* --- report --- */
   .report-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .report-scroll-down{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:24px;z-index:35;display:grid;place-items:center;width:50px;height:50px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.24);cursor:pointer}
+  .report-scroll-down:hover{filter:brightness(1.08)}
+  .report-scroll-down:focus-visible{outline:3px solid var(--accent-2);outline-offset:3px}
+  .report-scroll-down svg{width:24px;height:24px}
+  @media screen and (max-width:760px){.report-scroll-down{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+  @media print{.report-scroll-down{display:none!important}}
   .report-format-options{display:grid;gap:8px;margin:16px 0 4px}
   .report-format-options button.ghost{text-align:left;min-height:46px;padding:10px 14px}
   .report{border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:16px;background:var(--card)}
@@ -668,6 +674,7 @@
       <button id="r-generate" class="primary">📄 Generate report</button>
     </div>
     <div id="report-area"></div>
+    <button id="report-scroll-down" class="report-scroll-down hidden" type="button" aria-label="Scroll to report download options" title="Scroll to report download options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
     <div id="report-actions" class="report-actions hidden">
       <button id="r-print" class="ghost" type="button">🖨 Print / Save as PDF</button>
       <button id="r-download" class="ghost" type="button" aria-haspopup="dialog" aria-controls="report-download-dialog">⬇ Download report</button>
@@ -909,7 +916,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-19</small></footer>
+  <footer><small>Website build: sync-pay-20</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2476,12 +2483,41 @@ function initialTheme() {
 
 /* ---------- report ---------- */
 let lastReport = null;
+let reportScrollFrame = 0;
+function reportVisibleBottom() {
+  const nav=$('main-tabs'), rect=nav.getBoundingClientRect();
+  return !nav.classList.contains('hidden') && getComputedStyle(nav).position==='fixed' && rect.top>0
+    ? Math.min(window.innerHeight,rect.top) : window.innerHeight;
+}
+function updateReportScrollButton() {
+  reportScrollFrame=0;
+  const button=$('report-scroll-down'), actions=$('report-actions');
+  const active=!!lastReport && !!myUser && !$('tab-report').classList.contains('hidden') && !actions.classList.contains('hidden');
+  const show=active && actions.getBoundingClientRect().bottom > reportVisibleBottom()-12;
+  if(!show && document.activeElement===button && active) {
+    try { $('r-download').focus({preventScroll:true}); } catch(e) { $('r-download').focus(); }
+  }
+  button.classList.toggle('hidden',!show);
+}
+function scheduleReportScrollButton() {
+  if(!reportScrollFrame)reportScrollFrame=requestAnimationFrame(updateReportScrollButton);
+}
+function scrollToReportActions() {
+  if(!lastReport || $('tab-report').classList.contains('hidden'))return;
+  const rect=$('report-actions').getBoundingClientRect();
+  const target=Math.max(window.scrollY,window.scrollY+rect.bottom-reportVisibleBottom()+20);
+  let reduced=false;
+  try { reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e) {}
+  try { window.scrollTo({top:target,behavior:reduced?'auto':'smooth'}); }
+  catch(e) { window.scrollTo(0,target); }
+}
 // A generated report belongs to one worker and must not outlive that session.
 function clearCurrentReport() {
   closeReportDownload(false);
   lastReport = null;
   $('report-area').innerHTML = '';
   $('report-actions').classList.add('hidden');
+  $('report-scroll-down').classList.add('hidden');
   document.body.classList.remove('has-report');
 }
 function refreshCurrentReport() {
@@ -2597,6 +2633,7 @@ function generateReport() {
   $('report-area').innerHTML = `<div class="report">${buildReportBody(from, to)}</div>`;
   $('report-actions').classList.remove('hidden');
   document.body.classList.add('has-report');
+  scheduleReportScrollButton();
   toast('Report generated.');
 }
 const REPORT_DOC_CSS = `
@@ -4117,6 +4154,7 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
     closeReportDownload(false);
     document.querySelectorAll('#main-tabs .tab').forEach(b => b.classList.toggle('active', b === btn));
     APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+    scheduleReportScrollButton();
     if (btn.dataset.tab === 'backup') renderGhUi();
   });
 });
@@ -4248,6 +4286,14 @@ document.addEventListener('keydown',e=>{
     }
   }
 });
+$('report-scroll-down').addEventListener('click',scrollToReportActions);
+window.addEventListener('scroll',scheduleReportScrollButton,{passive:true});
+window.addEventListener('resize',scheduleReportScrollButton);
+if(typeof ResizeObserver==='function'){
+  const reportResizeObserver=new ResizeObserver(scheduleReportScrollButton);
+  reportResizeObserver.observe($('report-area'));
+  reportResizeObserver.observe($('report-actions'));
+}
 $('r-generate').addEventListener('click', generateReport);
 $('r-print').addEventListener('click', printReport);
 function printReport() {
