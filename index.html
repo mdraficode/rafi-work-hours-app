@@ -413,35 +413,28 @@
     .get-app{margin-top:22px}
   }
 
-  /* Print-only frame and table grid. Screen layout and exported values stay unchanged. */
+
+
+  @page { margin: 12mm; }
   @media print {
-    body.has-report #report-area .report, .report {
-      border:1px solid #9aaab6;border-radius:0;padding:12px;max-width:none;overflow:visible;
-      -webkit-box-decoration-break:clone;box-decoration-break:clone;
-    }
-    body.has-report #report-area .rep-table, .report .rep-table {
-      width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px;line-height:1.3;
-    }
-    body.has-report #report-area .rep-table th, body.has-report #report-area .rep-table td,
-    .report .rep-table th, .report .rep-table td {
-      border:0.7px solid #a8b5bf;padding:4px 3px;color:#17212a;
-      overflow-wrap:anywhere;word-break:normal !important;vertical-align:top;
-    }
-    body.has-report #report-area .rep-table th, .report .rep-table th {font-size:8px;letter-spacing:0;color:#17212a;}
-    body.has-report #report-area .rep-table tr.rp-paid td, .report .rep-table tr.rp-paid td {opacity:1;}
-    body.has-report #report-area .rep-table thead, .report .rep-table thead {display:table-header-group;}
-    body.has-report #report-area .rep-table tr, .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
-    body.has-report #report-area .report h3, .report h3 {break-after:avoid;page-break-after:avoid;}
-    .report .rep-table.detail th:nth-child(1),.report .rep-table.detail td:nth-child(1){width:10%}
-    .report .rep-table.detail th:nth-child(2),.report .rep-table.detail td:nth-child(2){width:16%}
-    .report .rep-table.detail th:nth-child(3),.report .rep-table.detail td:nth-child(3){width:8%}
-    .report .rep-table.detail th:nth-child(4),.report .rep-table.detail td:nth-child(4){width:8%}
-    .report .rep-table.detail th:nth-child(5),.report .rep-table.detail td:nth-child(5){width:7%}
-    .report .rep-table.detail th:nth-child(6),.report .rep-table.detail td:nth-child(6){width:13%}
-    .report .rep-table.detail th:nth-child(7),.report .rep-table.detail td:nth-child(7){width:9%}
-    .report .rep-table.detail th:nth-child(8),.report .rep-table.detail td:nth-child(8){width:9%}
-    .report .rep-table.detail th:nth-child(9),.report .rep-table.detail td:nth-child(9){width:11%}
-    .report .rep-table.detail th:nth-child(10),.report .rep-table.detail td:nth-child(10){width:9%}
+    .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
+    .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
+    .report .rep-table thead {display:table-header-group;}
+    .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
+    .report h3 {break-after:avoid;page-break-after:avoid;}
+    .report .rep-table.detail th:nth-child(1), .report .rep-table.detail td:nth-child(1){width:14%}
+    .report .rep-table.detail th:nth-child(2), .report .rep-table.detail td:nth-child(2){width:25%}
+    .report .rep-table.detail th:nth-child(3), .report .rep-table.detail td:nth-child(3){width:11%}
+    .report .rep-table.detail th:nth-child(4), .report .rep-table.detail td:nth-child(4){width:12%}
+    .report .rep-table.detail th:nth-child(5), .report .rep-table.detail td:nth-child(5){width:20%}
+    .report .rep-table.detail th:nth-child(6), .report .rep-table.detail td:nth-child(6){width:18%}
+    .report .rep-table.detail.with-rate th:nth-child(1), .report .rep-table.detail.with-rate td:nth-child(1){width:13%}
+    .report .rep-table.detail.with-rate th:nth-child(2), .report .rep-table.detail.with-rate td:nth-child(2){width:19%}
+    .report .rep-table.detail.with-rate th:nth-child(3), .report .rep-table.detail.with-rate td:nth-child(3){width:13%}
+    .report .rep-table.detail.with-rate th:nth-child(4), .report .rep-table.detail.with-rate td:nth-child(4){width:10%}
+    .report .rep-table.detail.with-rate th:nth-child(5), .report .rep-table.detail.with-rate td:nth-child(5){width:16%}
+    .report .rep-table.detail.with-rate th:nth-child(6), .report .rep-table.detail.with-rate td:nth-child(6){width:16%}
+    .report .rep-table.detail.with-rate th:nth-child(7), .report .rep-table.detail.with-rate td:nth-child(7){width:13%}
   }
 
 </style>
@@ -593,10 +586,6 @@
       <div class="field"><label for="edit-tour">Package</label><select id="edit-tour"></select></div>
       <div id="edit-custom-field" class="field hidden"><label for="edit-custom-name">Custom package name</label><input id="edit-custom-name" type="text" maxlength="120"></div>
       <div class="field"><label for="edit-hours">Payable hours</label><input id="edit-hours" type="number" min="0" step="any" inputmode="decimal" required></div>
-      <div id="edit-pay-details" class="hidden">
-        <div class="field"><label for="edit-actual">Actual hours worked</label><input id="edit-actual" type="number" min="0" step="any" inputmode="decimal"></div>
-        <div class="field"><label for="edit-multiplier">Saved multiplier</label><input id="edit-multiplier" type="number" min="0" step="any" inputmode="decimal"></div>
-      </div>
       <p id="edit-day-info" class="hint"></p>
       <div class="field"><label for="edit-note">Note</label><textarea id="edit-note" maxlength="500" placeholder="Optional note"></textarea></div>
       <p id="edit-paid-info" class="hint"></p>
@@ -841,9 +830,9 @@
     <div class="info-body">
       <div class="info-section">
         <h3>Logging a new entry</h3>
-        <p>Sequence: <b>Date → Tour package → Hours worked</b>. The package default fills in automatically; edit it to match the time actually worked, including any extra time. Payable hours are calculated using the existing double-day rules. No separate overtime premium is added.</p>
-        <p>Worked hours are rounded to the nearest 0.01 hour (half rounds up) before the day multiplier.</p>
-        <p>New entries save actual hours, the day multiplier, any manual payable-hours adjustment and the applicable hourly rate separately. The saved rate does not change when rates are updated. Earlier entries retain their payable hours; their actual hours are unknown and their earnings use current-rate estimates.</p>
+        <p>Sequence: <b>Date → Tour package → Hours worked</b>. The package default fills in automatically; edit it to include any extra time. Payable hours are calculated using the existing double-day rules. No separate overtime premium is added.</p>
+        <p>Hours are rounded to the nearest 0.01 hour (half rounds up). Sunday and Finnish public-holiday hours count double.</p>
+        <p>New entries retain their applicable hourly rate when rates are updated. Earlier entries retain their payable hours and use current-rate earnings estimates.</p>
         <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then enter the package name and hours worked. Payable hours are calculated for the selected date. Custom entries use your normal hourly rate and do not create a shared package.</p>
       </div>
       <div class="info-section">
@@ -864,12 +853,12 @@
         <h3>Work log &amp; editing</h3>
         <p>Tap an open entry in the work log to edit it. <b>Paid entries are greyed out and locked:</b> tap one and choose <b>Mark as open</b>, and it can then be edited or deleted like any other open entry. A paid entry’s note can be read but not changed. <b>❄</b> = Sunday / Finnish public holiday (double hours).</p>
         <p>Use <b>Mark as paid for selected range</b> in Total income to mark only that range. The button on a work log marks every logged day up to and including that date.</p>
-        <p>In the edit dialog, payable hours are final. For new entries, actual hours and the multiplier can also be corrected; the saved hourly rate stays unchanged. Older entries have no saved actual hours, so none are guessed. Changing the date or package does not automatically recalculate hours. Editing a paid entry asks for confirmation.</p>
+        <p>In the edit dialog, payable hours are final and a saved hourly rate stays unchanged. Changing the date or package does not automatically recalculate hours. Editing a paid entry asks for confirmation.</p>
       </div>
       <div class="info-section">
         <h3>Total income</h3>
         <p>Pick a date range to see the saved payable hours and estimated income. Double-day payable hours are already included and are not multiplied again here. Saved hours do not change when holiday rules change.</p>
-        <p>New entries use their saved hourly rates. Older entries without saved rates are estimates at the current applicable rates; their actual hours are unknown. Entries with missing or mismatched pay details need review and make the income total incomplete.</p>
+        <p>New entries use their saved hourly rates. Older entries without saved rates are estimates at the current applicable rates. Entries with missing or mismatched pay details need review and make the income total incomplete.</p>
         <p>Earnings totals round upward to the next cent once, after adding unrounded entry amounts.</p>
       </div>
       <div class="info-section">
@@ -902,7 +891,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-16</small></footer>
+  <footer><small>Website build: sync-pay-17</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1738,13 +1727,13 @@ function recalcHours() {
     badge.innerHTML='Pick a date and a package — default hours fill in automatically (❄ Sundays &amp; Finnish holidays count double)';
   } else if(!(actual>0)){
     badge.className=info.double?'badge double':'badge normal';
-    badge.textContent='Enter the hours you actually worked.';
+    badge.textContent='Enter the hours worked.';
   } else if(info.double){
     badge.className='badge double';
-    badge.innerHTML=`❄ <b>${esc(info.label)}</b> — ${fmtNum(actual)} h worked × 2 = <b>${fmtNum(payable)} payable h</b>`;
+    badge.innerHTML=`❄ <b>${esc(info.label)}</b> — <b>${fmtNum(payable)} payable h</b> (double day)`;
   } else {
     badge.className='badge normal';
-    badge.innerHTML=`Regular day — <b>${fmtNum(actual)} h worked</b>`;
+    badge.innerHTML=`Regular day — <b>${fmtNum(payable)} payable h</b>`;
   }
   const fixedRate=tour ? normRate(tour.rate) : null;
   if(fixedRate!=null){
@@ -1979,7 +1968,7 @@ function addEntry() {
   state.entries.push(entry);
   if(!save()){ renderLog(); renderIncome(); return; } renderLog(); renderIncome();
   if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  toast(`Logged ${fmtNum(actual)} h worked on ${fmtDateLong(date)} — ${name}`);
+  toast(`Logged ${fmtNum(hours)} payable h on ${fmtDateLong(date)} — ${name}`);
   resetEntryForm();
 }
 // Paid entries are locked: they must be marked Open before they can be edited
@@ -2078,7 +2067,7 @@ function editDayInfo() {
   const rate = tour ? normRate(tour.rate) : null;
   $('edit-custom-field').classList.toggle('hidden', $('edit-tour').value !== CUSTOM_TOUR);
   $('edit-day-info').textContent = (info && info.double ? '❄ ' + info.label + ': check that payable hours include double pay. ' : 'Regular day. ')
-    + (editingEntry && payDraft[editingEntry.id] ? 'Saved rate: ' + fmtNum(payDraft[editingEntry.id].rateSnapshot) + ' €/h. Changing hours or multiplier will not change this rate.' : rate != null ? 'Legacy estimate at current package rate: ' + fmtNum(rate) + ' €/h. Actual hours are unknown.' : 'Legacy entry: estimate uses the current rate; actual hours are unknown.');
+    + (editingEntry && payDraft[editingEntry.id] ? 'Saved rate: ' + fmtNum(payDraft[editingEntry.id].rateSnapshot) + ' €/h. Changing payable hours will not change this rate.' : rate != null ? 'Legacy estimate at current package rate: ' + fmtNum(rate) + ' €/h.' : 'Legacy entry: estimate uses the current rate.');
 }
 function openEntryEditor(id) {
   const entry = state.entries.find(e => e.id === id);
@@ -2096,10 +2085,6 @@ function openEntryEditor(id) {
   $('edit-custom-name').value = !entry.tourId ? entry.tourName : '';
   $('edit-date').value = entry.date;
   $('edit-hours').value = fmtNum(entry.hours);
-  const savedPay=payDraft[entry.id];
-  $('edit-pay-details').classList.toggle('hidden',!savedPay);
-  $('edit-actual').value=savedPay ? fmtNum(savedPay.actualHours) : '';
-  $('edit-multiplier').value=savedPay ? fmtNum(savedPay.multiplier) : '';
   $('edit-note').value = entry.note || '';
   $('edit-paid-info').textContent = 'This entry is Open. Its paid status will be kept if you change the date.';
   $('edit-error').textContent = '';
@@ -2130,14 +2115,11 @@ function saveEntryEditor() {
   const oldMeta=payDraft[entry.id];
   // Only reachable if the entry was marked Paid elsewhere while this form was open.
   if (entryIsPaid(entry, state)) { error.textContent = 'This entry is now marked Paid. Cancel, then tap it and mark it as open before editing.'; return; }
-  const actual=oldMeta ? parseNum($('edit-actual').value) : null, multiplier=oldMeta ? parseNum($('edit-multiplier').value) : null;
-  if(oldMeta && (!(actual>0) || !(multiplier>0))) { error.textContent='Enter valid actual hours and a positive multiplier.'; return; }
-  const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName)
-    || (!!oldMeta && (actual!==oldMeta.actualHours || multiplier!==oldMeta.multiplier));
+  const financialChange = date !== entry.date || tourId !== entry.tourId || hours !== entry.hours || (!tourId && tourName !== entry.tourName);
   if(oldMeta && financialChange && !confirm('Keep the saved hourly rate and save the corrected entry and hour details?')) return;
   const updated={...entry,date,tourId,tourName,hours,note:$('edit-note').value.trim()};
   let nextMeta=null;
-  try { if(oldMeta) nextMeta=sidecarModule.makeMetadata(updated,{actualHours:actual,multiplier:multiplier,rate:oldMeta.rateSnapshot,payableHours:hours}); }
+  try { if(oldMeta) nextMeta=sidecarModule.makeMetadata(updated,{actualHours:oldMeta.actualHours,multiplier:oldMeta.multiplier,rate:oldMeta.rateSnapshot,payableHours:hours}); }
   catch(e) { error.textContent=e.message; return; }
   entry.date = date; entry.tourId = tourId; entry.tourName = tourName;
   entry.hours = hours; entry.note = $('edit-note').value.trim();
@@ -2516,12 +2498,11 @@ function buildReportBody(from, to) {
   const dbl = inR.filter(x => doubleInfo(x.date).double).reduce((s, x) => s + x.hours, 0);
   const rate = state.hourlyRate;
   const earnTotal = moneyFor(inR,rate);
-  const pkgRows = inR.filter(x => pkgRate(x.tourId) != null);
   const unpriced = inR.filter(x => entryRate(x, rate) == null).length;
-  const rateLabel = 'saved rates for new entries; current-rate estimates for legacy entries';
-  const paidUntil = state.paidUpToDate;
-  const paidInR = inR.filter(x => entryIsPaid(x, state));
-  const paidH = paidInR.reduce((s, x) => s + x.hours, 0);
+  const normalRate = normRate(rate);
+  const rateDiffers = x => { const r=entryRate(x,rate); return r != null && (normalRate == null || r !== normalRate); };
+  const showRate = inR.some(rateDiffers);
+  const hasLegacyEstimate = inR.some(x => !payDraft[x.id] && entryRate(x,rate) != null);
 
   const months = {};
   for (const x of inR) {
@@ -2539,18 +2520,15 @@ function buildReportBody(from, to) {
 
   const dayRows = inR.map(x => {
     const info = doubleInfo(x.date);
-    const isPaid = entryIsPaid(x, state);
-    return `<tr class="${isPaid ? 'rp-paid' : ''}">
+    const r = entryRate(x,rate);
+    return `<tr>
       <td>${fmtDateLong(x.date)}</td>
       <td>${esc(entryTourName(x))}</td>
       <td>${fmtNum(x.hours)} h</td>
       <td>${info.double ? '❄ ' + esc(info.label) : 'Regular'}</td>
-      <td>${isPaid ? 'Paid' : 'Open'}</td>
       <td style="max-width:190px;word-break:break-word">${x.note ? esc(x.note) : ''}</td>
-      <td>${payDraft[x.id] && entryRate(x,rate)!=null ? fmtNum(payDraft[x.id].actualHours)+' h' : 'Unknown'}</td>
-      <td>${payDraft[x.id] && entryRate(x,rate)!=null ? '×'+fmtNum(payDraft[x.id].multiplier)+(payDraft[x.id].manualAdjustment?' (adjusted)':'') : '—'}</td>
-      <td>${entryRate(x,rate)==null ? 'Needs review' : String(entryRate(x,rate))+' €/h ('+(payDraft[x.id]?'saved':'legacy estimate')+')'}</td>
-      <td>${entryRate(x,rate)==null ? 'Incomplete' : eurLineFmt(entryMoneyExact(x,rate))}</td></tr>`;
+      ${showRate ? `<td>${r == null ? 'Needs review' : rateDiffers(x) ? fmtNum(r)+' €/h ('+(payDraft[x.id]?'saved':'estimate')+')' : ''}</td>` : ''}
+      <td>${r==null ? 'Incomplete' : eurLineFmt(entryMoneyExact(x,rate))}</td></tr>`;
   }).join('');
 
   const tours = Object.create(null);
@@ -2572,8 +2550,7 @@ function buildReportBody(from, to) {
     <tr><td>Total work hours</td><td><b>${fmtNum(total)} h</b></td></tr>
     <tr><td>↳ of which regular days</td><td>${fmtNum(total - dbl)} h</td></tr>
     <tr><td>↳ of which ❄ double days (Sundays &amp; Finnish holidays)</td><td>${fmtNum(dbl)} h</td></tr>
-    <tr><td>Total income${rateLabel ? ' (at ' + rateLabel + ')' : ''}</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries need rate or pay-detail review' : eurFmt(earnTotal)}</b></td></tr>
-    <tr><td>Paid status</td><td>${paidInR.length + ' of ' + inR.length + ' entries / ' + fmtNum(paidH) + ' h paid in this range' + (paidUntil ? ' (paid-up-to date ' + fmtDate(paidUntil) + ', with possible individual exceptions)' : '')}</td></tr>
+    <tr><td>Total income</td><td><b>${unpriced ? 'Incomplete — ' + unpriced + ' entries need rate or pay-detail review' : eurFmt(earnTotal)}</b></td></tr>
   </table>
   ${Object.keys(months).length > 1 ? `
   <h3>Monthly summary</h3>
@@ -2582,8 +2559,8 @@ function buildReportBody(from, to) {
     <tbody>${monthRows}</tbody>
   </table>` : ''}
   <h3>Day-by-day details</h3>
-  <table class="rep-table detail">
-    <thead><tr><th>Date</th><th>Tour package</th><th>Payable hours</th><th>Day type</th><th>Status</th><th>Note</th><th>Actual hours</th><th>Multiplier</th><th>Rate basis</th><th>Estimated pay</th></tr></thead>
+  <table class="rep-table detail${showRate ? ' with-rate' : ''}">
+    <thead><tr><th>Date</th><th>Tour package</th><th>Payable hours</th><th>Day type</th><th>Note</th>${showRate ? '<th>Different rate</th>' : ''}<th>Estimated pay</th></tr></thead>
     <tbody>${dayRows}</tbody>
   </table>
   <h3>Per-tour breakdown</h3>
@@ -2591,7 +2568,7 @@ function buildReportBody(from, to) {
     <thead><tr><th>Tour package</th><th>Times</th><th>Total hours</th><th>Share</th></tr></thead>
     <tbody>${tourRows}</tbody>
   </table>
-  <div class="rep-foot">❄ ${brand()} — hours include ❄ double-day multipliers (Sundays &amp; Finnish public holidays). Entry pay is unrounded; the total rounds upward once to the next cent.</div>`;
+  <div class="rep-foot">❄ ${brand()} — hours include ❄ double days (Sundays &amp; Finnish public holidays). Entry pay is unrounded; the total rounds upward once to the next cent.${hasLegacyEstimate ? ' Older entries use current-rate estimates.' : ''}</div>`;
 }
 function generateReport() {
   const { from, to } = reportRange();
@@ -2617,36 +2594,26 @@ const REPORT_DOC_CSS = `
   .empty{padding:26px;text-align:center;color:#5c7488;border:1px dashed #d9e6f0;border-radius:12px}
   .rep-foot{margin-top:18px;color:#5c7488;font-size:12px;text-align:center}
   @media print{body{padding:0}.report{border:none;padding:0;max-width:none}}
-
-  /* Print-only frame and table grid. Screen layout and exported values stay unchanged. */
+  @page { margin: 12mm; }
   @media print {
-    body.has-report #report-area .report, .report {
-      border:1px solid #9aaab6;border-radius:0;padding:12px;max-width:none;overflow:visible;
-      -webkit-box-decoration-break:clone;box-decoration-break:clone;
-    }
-    body.has-report #report-area .rep-table, .report .rep-table {
-      width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px;line-height:1.3;
-    }
-    body.has-report #report-area .rep-table th, body.has-report #report-area .rep-table td,
-    .report .rep-table th, .report .rep-table td {
-      border:0.7px solid #a8b5bf;padding:4px 3px;color:#17212a;
-      overflow-wrap:anywhere;word-break:normal !important;vertical-align:top;
-    }
-    body.has-report #report-area .rep-table th, .report .rep-table th {font-size:8px;letter-spacing:0;color:#17212a;}
-    body.has-report #report-area .rep-table tr.rp-paid td, .report .rep-table tr.rp-paid td {opacity:1;}
-    body.has-report #report-area .rep-table thead, .report .rep-table thead {display:table-header-group;}
-    body.has-report #report-area .rep-table tr, .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
-    body.has-report #report-area .report h3, .report h3 {break-after:avoid;page-break-after:avoid;}
-    .report .rep-table.detail th:nth-child(1),.report .rep-table.detail td:nth-child(1){width:10%}
-    .report .rep-table.detail th:nth-child(2),.report .rep-table.detail td:nth-child(2){width:16%}
-    .report .rep-table.detail th:nth-child(3),.report .rep-table.detail td:nth-child(3){width:8%}
-    .report .rep-table.detail th:nth-child(4),.report .rep-table.detail td:nth-child(4){width:8%}
-    .report .rep-table.detail th:nth-child(5),.report .rep-table.detail td:nth-child(5){width:7%}
-    .report .rep-table.detail th:nth-child(6),.report .rep-table.detail td:nth-child(6){width:13%}
-    .report .rep-table.detail th:nth-child(7),.report .rep-table.detail td:nth-child(7){width:9%}
-    .report .rep-table.detail th:nth-child(8),.report .rep-table.detail td:nth-child(8){width:9%}
-    .report .rep-table.detail th:nth-child(9),.report .rep-table.detail td:nth-child(9){width:11%}
-    .report .rep-table.detail th:nth-child(10),.report .rep-table.detail td:nth-child(10){width:9%}
+    .report .rep-table {min-width:0; width:100%; table-layout:fixed;}
+    .report .rep-table th, .report .rep-table td {overflow-wrap:anywhere; word-break:normal !important;}
+    .report .rep-table thead {display:table-header-group;}
+    .report .rep-table tr {break-inside:avoid;page-break-inside:avoid;}
+    .report h3 {break-after:avoid;page-break-after:avoid;}
+    .report .rep-table.detail th:nth-child(1), .report .rep-table.detail td:nth-child(1){width:14%}
+    .report .rep-table.detail th:nth-child(2), .report .rep-table.detail td:nth-child(2){width:25%}
+    .report .rep-table.detail th:nth-child(3), .report .rep-table.detail td:nth-child(3){width:11%}
+    .report .rep-table.detail th:nth-child(4), .report .rep-table.detail td:nth-child(4){width:12%}
+    .report .rep-table.detail th:nth-child(5), .report .rep-table.detail td:nth-child(5){width:20%}
+    .report .rep-table.detail th:nth-child(6), .report .rep-table.detail td:nth-child(6){width:18%}
+    .report .rep-table.detail.with-rate th:nth-child(1), .report .rep-table.detail.with-rate td:nth-child(1){width:13%}
+    .report .rep-table.detail.with-rate th:nth-child(2), .report .rep-table.detail.with-rate td:nth-child(2){width:19%}
+    .report .rep-table.detail.with-rate th:nth-child(3), .report .rep-table.detail.with-rate td:nth-child(3){width:13%}
+    .report .rep-table.detail.with-rate th:nth-child(4), .report .rep-table.detail.with-rate td:nth-child(4){width:10%}
+    .report .rep-table.detail.with-rate th:nth-child(5), .report .rep-table.detail.with-rate td:nth-child(5){width:16%}
+    .report .rep-table.detail.with-rate th:nth-child(6), .report .rep-table.detail.with-rate td:nth-child(6){width:16%}
+    .report .rep-table.detail.with-rate th:nth-child(7), .report .rep-table.detail.with-rate td:nth-child(7){width:13%}
   }
 `;
 function reportDoc() {
@@ -2658,16 +2625,16 @@ function reportCSV() {
   const { from, to } = lastReport;
   const inR = state.entries.filter(x => x.date >= from && x.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || entryTourName(a).localeCompare(entryTourName(b)));
-  const lines = ['Date,Day of week,Tour package,Payable hours,Day type,Status,Note,Actual hours,Multiplier,Manual adjustment,Rate (EUR/h),Rate basis,Estimated pay (EUR)'];
+  const lines = ['Date,Day of week,Tour package,Payable hours,Day type,Status,Note,Rate (EUR/h),Rate basis,Estimated pay (EUR)'];
   for (const x of inR) {
     const info = doubleInfo(x.date);
     const isPaid = entryIsPaid(x, state);
-    const m=payDraft[x.id],r=entryRate(x,state.hourlyRate),valid=!!m&&r!=null;
-    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || '',valid?m.actualHours:'',valid?m.multiplier:'',valid?(m.manualAdjustment?'Yes':'No'):'',r==null?'':r,r==null?'Needs review':m?'Saved rate':'Legacy estimate',r==null?'':entryMoneyExact(x,state.hourlyRate)].map(csvCell).join(','));
+    const m=payDraft[x.id],r=entryRate(x,state.hourlyRate);
+    lines.push([fmtDate(x.date), DAY_S[parseKey(x.date).getDay()], entryTourName(x), fmtNum(x.hours), info.double ? info.label : 'Regular', isPaid ? 'Paid' : 'Open', x.note || '',r==null?'':r,r==null?'Needs review':m?'Saved rate':'Legacy estimate',r==null?'':entryMoneyExact(x,state.hourlyRate)].map(csvCell).join(','));
   }
   const total = inR.reduce((s, x) => s + x.hours, 0);
   const incomplete=inR.some(x=>entryRate(x,state.hourlyRate)==null);
-  lines.push([incomplete?'Total (earnings incomplete)':'Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', '', '', '', '', '', '', incomplete?'':ceilCents(moneyFor(inR,state.hourlyRate))].map(csvCell).join(','));
+  lines.push([incomplete?'Total (earnings incomplete)':'Total', inR.length + ' entries', '', fmtNum(total) + ' h', '', '', '', '', '', incomplete?'':ceilCents(moneyFor(inR,state.hourlyRate))].map(csvCell).join(','));
   return '\uFEFF' + lines.join('\r\n');
 }
 /* ---------- Excel (xlsx) report with live formulas ---------- */
@@ -2712,7 +2679,7 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   // ---- Sheet 1: Work Log
   const ws = {};
   const put = (c, r, cell) => { ws[c + r] = cell; };
-  ['Date', 'Day', 'Tour package', 'Payable hours', 'Day type', 'Double?', 'Status', 'Note', 'Rate (€/h)', 'Estimated earnings (€)', 'Actual hours', 'Multiplier', 'Manual adjustment', 'Rate basis']
+  ['Date', 'Day', 'Tour package', 'Payable hours', 'Day type', 'Double?', 'Status', 'Note', 'Rate (€/h)', 'Estimated earnings (€)', 'Rate basis']
     .forEach((h, i) => put(XCOL(i), 1, { t: 's', v: h }));
   inR.forEach((x, i) => {
     const r = i + 2;
@@ -2730,9 +2697,8 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
     const rRate = entryRate(x, rate, metadata);                       // package rate first, else the worker's
     if (rRate != null) put('I', r, { t: 'n', v: rRate });
     put('J', r, { t: 'n', f: 'IF(ISBLANK(I' + r + '),0,D' + r + '*I' + r + ')', v: entryMoney(x, rate, metadata), z: '#,##0.00########' });
-    const m=metadata && metadata[x.id],valid=!!m&&rRate!=null;
-    if(valid){put('K',r,{t:'n',v:m.actualHours});put('L',r,{t:'n',v:m.multiplier});put('M',r,{t:'s',v:m.manualAdjustment?'Yes':'No'});}
-    put('N',r,{t:'s',v:rRate==null?'Needs review':m?'Saved rate':'Legacy estimate'});
+    const m=metadata && metadata[x.id];
+    put('K',r,{t:'s',v:rRate==null?'Needs review':m?'Saved rate':'Legacy estimate'});
   });
   put('A', tRow, { t: 's', v: unpriced ? 'TOTAL (earnings incomplete)' : 'TOTAL' });
   put('D', tRow, { t: 'n', f: n ? 'SUM(D2:D' + lastRow + ')' : '0', v: Math.round(totalH * 100) / 100 });
@@ -2749,8 +2715,8 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
   setV('Open (unpaid) hours', { t: 'n', f: n ? 'SUMIF(G2:G' + lastRow + ',"Open",D2:D' + lastRow + ')' : '0', v: Math.round((totalH - paidH) * 100) / 100 });
   if (rate != null) setV('Hourly rate (€/h)', { t: 'n', v: rate });
   setV('Estimated earnings (€) (sum rounded up once)', { t: 'n', f: n ? upTotal(moneyUnits) : '0', v: Number(ceilCents(totalE)), z: '#,##0.00' });
-  ws['!ref'] = 'A1:N' + Math.max(vr, tRow);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }, {wch:14}, {wch:12}, {wch:18}, {wch:20}];
+  ws['!ref'] = 'A1:K' + Math.max(vr, tRow);
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 30 }, { wch: 10 }, { wch: 12 }, {wch:20}];
 
   // ---- Sheet 2: Monthly
   const ms = {};
@@ -2804,7 +2770,7 @@ async function downloadXLSXFor(rec, from, to, title, metadata=payDraft) {
     '   Row "TOTAL" and the block below it are all live formulas (SUM / SUMIF / COUNT) over the table above.',
     '2. Sheet "Monthly" sums the Work Log per month with SUMPRODUCT over real dates — every figure can be traced back.',
     '3. Paid/Open (column G) reflects individual paid marks and the paid-up-to date (' + (paidUntil ? fmtDate(paidUntil) : 'not set') + '), including any open exceptions.',
-    '4. Earnings are estimates. New entries use saved rates; legacy entries use current rates and have unknown actual hours. Check column N for each basis.',
+    '4. Earnings are estimates. New entries use saved rates; legacy entries use current rates. Check column K for each basis.',
     '',
     'No cell needs any input — just read the formulas (shown in the formula bar) and compare with the app.'
   ];
@@ -3059,11 +3025,13 @@ function renderSyncConflict(result) {
   }
   const groups=new Map();
   result.conflicts.forEach(c=>{const key=c.type==='record-field'?'record-field:'+c.id:'entry:'+c.id; if(!groups.has(key))groups.set(key,c);});
-  const describe=(record,meta,id)=>{const e=record.entries.find(x=>x.id===id);if(!e)return 'Deleted';const m=meta[id];const extra=Object.fromEntries(Object.entries(e).filter(([k])=>!['id','date','tourId','tourName','hours','note','paid','paidExclude'].includes(k)));return ['ID '+e.id,e.date,e.tourName,fmtNum(e.hours)+' payable h',e.note?'Note: '+e.note:'',e.paid?'Individually paid':e.paidExclude?'Open exception':'Not individually marked paid',m?fmtNum(m.actualHours)+' actual h · ×'+fmtNum(m.multiplier)+(m.manualAdjustment?' · adjusted':'')+' · saved '+fmtNum(m.rateSnapshot)+' €/h':'Legacy or missing pay details',Object.keys(extra).length?'Additional fields: '+JSON.stringify(extra):''].filter(Boolean).join(' · ');};
+  const describe=(record,meta,id)=>{const e=record.entries.find(x=>x.id===id);if(!e)return 'Deleted';const m=meta[id];const extra=Object.fromEntries(Object.entries(e).filter(([k])=>!['id','date','tourId','tourName','hours','note','paid','paidExclude'].includes(k)));return ['ID '+e.id,e.date,e.tourName,fmtNum(e.hours)+' payable h',e.note?'Note: '+e.note:'',e.paid?'Individually paid':e.paidExclude?'Open exception':'Not individually marked paid',m?'Saved '+fmtNum(m.rateSnapshot)+' €/h'+(m.manualAdjustment?' · payable hours adjusted':''):'Legacy or missing pay details',Object.keys(extra).length?'Additional fields: '+JSON.stringify(extra):''].filter(Boolean).join(' · ');};
   $('sync-conflict-list').innerHTML=[...groups].map(([key,c],i)=>{
     const local=c.type==='record-field'?String(result.localAtDetection[c.id]):describe(result.localAtDetection,result.localMetaAtDetection,c.id);
     const remote=c.type==='record-field'?String(result.remote[c.id]):describe(result.remote,result.remoteMeta,c.id);
+    const payDiff=c.type!=='record-field' && JSON.stringify(result.localMetaAtDetection[c.id] || null)!==JSON.stringify(result.remoteMeta[c.id] || null);
     return '<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(c.type==='record-field'?c.id:'Work entry and pay details')+'</legend>'+
+      (payDiff ? '<p>Saved calculation details differ. Review a backup before choosing which version to keep.</p>' : '')+
       '<label style="display:block"><input type="radio" name="sync-choice-'+i+'" value="local"> This device: '+esc(local)+'</label>'+
       '<label style="display:block"><input type="radio" name="sync-choice-'+i+'" value="remote"> Shared record: '+esc(remote)+'</label></fieldset>';
   }).join('');
