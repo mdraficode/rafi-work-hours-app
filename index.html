@@ -185,10 +185,12 @@
   .pill.cloud.warn{background:var(--dbl-bg);border-color:var(--dbl-line);color:var(--dbl)}
   /* --- report --- */
   .report-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-  .report-scroll-down{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:24px;z-index:35;display:grid;place-items:center;width:50px;height:50px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.24);cursor:pointer}
+  .report-scroll-down{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:24px;z-index:35;display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.24);cursor:pointer;transition:opacity .18s ease,transform .18s ease,visibility 0s}
   .report-scroll-down:hover{filter:brightness(1.08)}
   .report-scroll-down:focus-visible{outline:3px solid var(--accent-2);outline-offset:3px}
-  .report-scroll-down svg{width:24px;height:24px}
+  .report-scroll-down svg{width:22px;height:22px}
+  .report-scroll-down.scroll-suppressed{opacity:0;transform:translateY(16px);visibility:hidden;pointer-events:none;transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}
+  @media (prefers-reduced-motion:reduce){.report-scroll-down,.report-scroll-down.scroll-suppressed{transition:none}}
   @media screen and (max-width:760px){.report-scroll-down{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
   @media print{.report-scroll-down{display:none!important}}
   .report-format-options{display:grid;gap:8px;margin:16px 0 4px}
@@ -916,7 +918,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-20</small></footer>
+  <footer><small>Website build: sync-pay-21</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2484,6 +2486,23 @@ function initialTheme() {
 /* ---------- report ---------- */
 let lastReport = null;
 let reportScrollFrame = 0;
+let reportScrollDirection = 'down';
+let reportScrollAnchor = 0;
+function resetReportScrollDirection() {
+  reportScrollDirection='down';
+  reportScrollAnchor=Math.max(0,window.scrollY);
+}
+function onReportScroll() {
+  const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+  const y=Math.max(0,Math.min(max,window.scrollY));
+  if(lastReport && !$('tab-report').classList.contains('hidden')) {
+    const delta=y-reportScrollAnchor;
+    // Ignore tiny scroll jitter, but accumulate it so slow scrolling still works.
+    if(delta>=3){reportScrollDirection='down';reportScrollAnchor=y;}
+    else if(delta<=-3){reportScrollDirection='up';reportScrollAnchor=y;}
+  } else reportScrollAnchor=y;
+  scheduleReportScrollButton();
+}
 function reportVisibleBottom() {
   const nav=$('main-tabs'), rect=nav.getBoundingClientRect();
   return !nav.classList.contains('hidden') && getComputedStyle(nav).position==='fixed' && rect.top>0
@@ -2493,11 +2512,15 @@ function updateReportScrollButton() {
   reportScrollFrame=0;
   const button=$('report-scroll-down'), actions=$('report-actions');
   const active=!!lastReport && !!myUser && !$('tab-report').classList.contains('hidden') && !actions.classList.contains('hidden');
-  const show=active && actions.getBoundingClientRect().bottom > reportVisibleBottom()-12;
-  if(!show && document.activeElement===button && active) {
-    try { $('r-download').focus({preventScroll:true}); } catch(e) { $('r-download').focus(); }
+  const actionsBelow=active && actions.getBoundingClientRect().bottom > reportVisibleBottom()-12;
+  const show=actionsBelow && reportScrollDirection==='down';
+  if(!show && document.activeElement===button) {
+    if(active && !actionsBelow) {
+      try { $('r-download').focus({preventScroll:true}); } catch(e) { $('r-download').focus(); }
+    } else button.blur();
   }
-  button.classList.toggle('hidden',!show);
+  button.classList.toggle('hidden',!active);
+  button.classList.toggle('scroll-suppressed',active && !show);
 }
 function scheduleReportScrollButton() {
   if(!reportScrollFrame)reportScrollFrame=requestAnimationFrame(updateReportScrollButton);
@@ -2518,6 +2541,7 @@ function clearCurrentReport() {
   $('report-area').innerHTML = '';
   $('report-actions').classList.add('hidden');
   $('report-scroll-down').classList.add('hidden');
+  resetReportScrollDirection();
   document.body.classList.remove('has-report');
 }
 function refreshCurrentReport() {
@@ -2633,6 +2657,7 @@ function generateReport() {
   $('report-area').innerHTML = `<div class="report">${buildReportBody(from, to)}</div>`;
   $('report-actions').classList.remove('hidden');
   document.body.classList.add('has-report');
+  resetReportScrollDirection();
   scheduleReportScrollButton();
   toast('Report generated.');
 }
@@ -4154,6 +4179,7 @@ document.querySelectorAll('#main-tabs .tab').forEach(btn => {
     closeReportDownload(false);
     document.querySelectorAll('#main-tabs .tab').forEach(b => b.classList.toggle('active', b === btn));
     APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+    if(btn.dataset.tab==='report')resetReportScrollDirection();
     scheduleReportScrollButton();
     if (btn.dataset.tab === 'backup') renderGhUi();
   });
@@ -4287,7 +4313,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 $('report-scroll-down').addEventListener('click',scrollToReportActions);
-window.addEventListener('scroll',scheduleReportScrollButton,{passive:true});
+window.addEventListener('scroll',onReportScroll,{passive:true});
 window.addEventListener('resize',scheduleReportScrollButton);
 if(typeof ResizeObserver==='function'){
   const reportResizeObserver=new ResizeObserver(scheduleReportScrollButton);
