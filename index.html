@@ -608,7 +608,7 @@
       <input id="i-rate" type="number" min="0" step="0.5" inputmode="decimal" placeholder="e.g. 20">
     </label>
     <div class="total-row"><span>Total income</span><b id="i-total">—</b></div>
-    <p id="i-ratenote" class="hint" style="margin-top:6px"></p>
+    <p id="i-ratenote" class="hint hidden" style="margin-top:6px" aria-live="polite"></p>
     <div class="report-actions"><button id="i-mark-paid" type="button" class="primary">✓ Mark as paid for selected range</button></div>
     <p id="i-paid-summary" class="hint" aria-live="polite"></p>
   </section>
@@ -828,7 +828,9 @@
       </div>
       <div class="info-section">
         <h3>Total income</h3>
-        <p>Pick a date range to see the saved payable hours and estimated income. Double-day hours are already included at twice the default; they are not multiplied again here. Saved hours do not change when holiday rules change.</p>
+        <p>Pick a date range to see the saved payable hours and estimated income. Double-day payable hours are already included and are not multiplied again here. Saved hours do not change when holiday rules change.</p>
+        <p>New entries use their saved hourly rates. Older entries without saved rates are estimates at the current applicable rates; their actual hours are unknown. Entries with missing or mismatched pay details need review and make the income total incomplete.</p>
+        <p>Earnings totals round upward to the next cent once, after adding unrounded entry amounts.</p>
       </div>
       <div class="info-section">
         <h3>Reports</h3>
@@ -860,7 +862,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-13</small></footer>
+  <footer><small>Website build: sync-pay-14</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1865,10 +1867,16 @@ function renderIncome() {
   $('i-total').textContent = !inR.length ? '—' : unpriced ? 'Incomplete — rate or pay details need review' : eurFmt(earn);
   const note = $('i-ratenote');
   if (note) {
-    const legacy=inR.filter(x=>!payDraft[x.id]).length, saved=inR.filter(x=>!!payDraft[x.id] && entryRate(x,rate)!=null).length;
-    note.textContent = payUnavailable ? 'Pay details are unavailable or a previous local cache needs review; earnings are incomplete.' : saved + ' entries use saved hourly rates. ' + legacy + ' legacy entries use current-rate estimates; their actual hours are unknown.';
-    if (unpriced) note.textContent += ' ⚠ ' + unpriced + ' entries need a rate or pay-detail review; total is incomplete.';
-    note.textContent += ' Earnings totals round upward to the next cent after adding the unrounded entries.';
+    const messages=[];
+    if(inR.length && payUnavailable) {
+      messages.push('⚠ Pay details unavailable or local data needs review; income is incomplete.');
+    } else if(inR.length) {
+      const legacy=inR.filter(x=>!payDraft[x.id] && entryRate(x,rate)!=null).length;
+      if(legacy) messages.push('⚠ '+legacy+' legacy '+(legacy===1?'estimate':'estimates')+' in this range.');
+      if(unpriced) messages.push('⚠ '+unpriced+' '+(unpriced===1?'entry needs':'entries need')+' rate or pay-detail review.');
+    }
+    note.textContent=messages.join(' ');
+    note.classList.toggle('hidden',!note.textContent);
   }
 }
 function renderPackages() {
