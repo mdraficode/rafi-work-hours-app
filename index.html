@@ -544,7 +544,6 @@
       <div class="field"><label for="f-custom-name">Custom package name</label><input id="f-custom-name" type="text" maxlength="120" placeholder="Enter a name"></div>
     </div>
     <div id="day-badge" class="badge normal"></div>
-    <p class="hint">Worked hours are rounded to the nearest 0.01 hour (half rounds up) before the day multiplier.</p>
   </section>
 
   <!-- ============ WORK LOG ============ -->
@@ -803,6 +802,7 @@
       <div class="info-section">
         <h3>Logging a new entry</h3>
         <p>Sequence: <b>Date → Tour package → Hours worked</b>. The package default fills in automatically; edit it to match the time actually worked, including any extra time. Payable hours are calculated using the existing double-day rules. No separate overtime premium is added.</p>
+        <p>Worked hours are rounded to the nearest 0.01 hour (half rounds up) before the day multiplier.</p>
         <p>New entries save actual hours, the day multiplier, any manual payable-hours adjustment and the applicable hourly rate separately. The saved rate does not change when rates are updated. Earlier entries retain their payable hours; their actual hours are unknown and their earnings use current-rate estimates.</p>
         <p><b>Custom entry:</b> choose <b>Custom</b> in the package list, then enter the package name and hours worked. Payable hours are calculated for the selected date. Custom entries use your normal hourly rate and do not create a shared package.</p>
       </div>
@@ -836,7 +836,7 @@
       </div>
       <div class="info-section">
         <h3>Backup &amp; app key</h3>
-        <p>Changes are kept on this device and retried when the connection returns. Check the sync indicator: <b>Saved</b> means synchronized; an error or conflict requires attention. For an unsaved-device warning, keep the tab open and export a backup. The <b>Backup</b> tab also lets you reconnect with a replacement app key and export or import your work log.</p>
+        <p><b>❄ Work Hour Records:</b> Check the sync indicator for save status. Changes are kept on this device and retried when the connection returns. <b>Saved</b> means synchronized; an error or conflict requires attention. For an unsaved-device warning, keep the tab open and export a backup. The <b>Backup</b> tab also lets you reconnect with a replacement app key and export or import your work log.</p>
       </div>
       <div class="info-section">
         <h3>Password</h3>
@@ -860,7 +860,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer>Check the sync indicator for save status · ❄ Work Hour Records<br><small>Website build: sync-pay-12</small></footer>
+  <footer><small>Website build: sync-pay-13</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
