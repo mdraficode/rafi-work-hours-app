@@ -119,8 +119,8 @@
   .e-tour{font-weight:600}
   .entry-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 70px rgba(0,0,0,.35)}
   .entry-dialog::backdrop{background:rgba(5,16,25,.62)}
-  #import-dialog[data-fallback="1"][open],#paid-range-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
-  #paid-range-overlay:not(.hidden){position:fixed;inset:0;background:rgba(5,16,25,.62);z-index:99}
+  #import-dialog[data-fallback="1"][open],#paid-range-dialog[data-fallback="1"][open],#report-download-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
+  #paid-range-overlay:not(.hidden),#report-download-overlay:not(.hidden){position:fixed;inset:0;background:rgba(5,16,25,.62);z-index:99}
   .entry-dialog h2{font-size:19px;margin:0 0 8px}
   .entry-dialog input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
   .entry-dialog .field{margin:12px 0}
@@ -185,6 +185,8 @@
   .pill.cloud.warn{background:var(--dbl-bg);border-color:var(--dbl-line);color:var(--dbl)}
   /* --- report --- */
   .report-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .report-format-options{display:grid;gap:8px;margin:16px 0 4px}
+  .report-format-options button.ghost{text-align:left;min-height:46px;padding:10px 14px}
   .report{border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:16px;background:var(--card)}
   .rep-head{border-bottom:2px solid var(--accent);padding-bottom:12px;margin-bottom:6px}
   .rep-title{font-size:18px;font-weight:800}
@@ -667,11 +669,20 @@
     </div>
     <div id="report-area"></div>
     <div id="report-actions" class="report-actions hidden">
-      <button id="r-print" class="ghost">🖨 Print / Save as PDF</button>
-      <button id="r-html" class="ghost">⬇ Download HTML</button>
-      <button id="r-csv" class="ghost">⬇ Download CSV</button>
-      <button id="r-xlsx" class="ghost">⬇ Download Excel (.xlsx)</button>
+      <button id="r-print" class="ghost" type="button">🖨 Print / Save as PDF</button>
+      <button id="r-download" class="ghost" type="button" aria-haspopup="dialog" aria-controls="report-download-dialog">⬇ Download report</button>
     </div>
+    <div id="report-download-overlay" class="hidden" aria-hidden="true"></div>
+    <dialog id="report-download-dialog" class="entry-dialog reopen-dialog" aria-labelledby="report-download-title" aria-describedby="report-download-description">
+      <h2 id="report-download-title">Download report</h2>
+      <p id="report-download-description" class="hint">Choose a file format.</p>
+      <div class="report-format-options">
+        <button id="r-xlsx" class="ghost" type="button">Excel (.xlsx)</button>
+        <button id="r-csv" class="ghost" type="button">CSV (.csv)</button>
+        <button id="r-html" class="ghost" type="button">HTML (.html)</button>
+      </div>
+      <div class="dialog-actions"><button id="report-download-cancel" class="ghost" type="button">Cancel</button></div>
+    </dialog>
   </section>
 
   <!-- ============ ADMIN PANEL (independent, preset admin) ============ -->
@@ -898,7 +909,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-18</small></footer>
+  <footer><small>Website build: sync-pay-19</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -2467,6 +2478,7 @@ function initialTheme() {
 let lastReport = null;
 // A generated report belongs to one worker and must not outlive that session.
 function clearCurrentReport() {
+  closeReportDownload(false);
   lastReport = null;
   $('report-area').innerHTML = '';
   $('report-actions').classList.add('hidden');
@@ -2578,6 +2590,7 @@ function buildReportBody(from, to) {
   <div class="rep-foot">❄ ${brand()} — hours include ❄ double days (Sundays &amp; Finnish public holidays). Entry pay is unrounded; the total rounds upward once to the next cent.${hasLegacyEstimate ? ' Older entries use current-rate estimates.' : ''}</div>`;
 }
 function generateReport() {
+  closeReportDownload(false);
   const { from, to } = reportRange();
   if (!from || !to) { toast('Pick a date range first.'); return; }
   lastReport = { from, to };
@@ -4101,6 +4114,7 @@ $('worker-detail').addEventListener('click', (e) => {
 document.querySelectorAll('#main-tabs .tab').forEach(btn => {
   btn.addEventListener('click', () => {
     if(pendingPaidRange) closePaidRangePrompt();
+    closeReportDownload(false);
     document.querySelectorAll('#main-tabs .tab').forEach(b => b.classList.toggle('active', b === btn));
     APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
     if (btn.dataset.tab === 'backup') renderGhUi();
@@ -4200,6 +4214,40 @@ $('b-export').addEventListener('click', exportData);
 $('b-import').addEventListener('click', () => $('b-file').click());
 $('b-file').addEventListener('change', onImport);
 $('theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+function closeReportDownload(restoreFocus=true) {
+  const d=$('report-download-dialog'), wasOpen=d.open;
+  if(d.open && typeof d.close==='function') d.close(); else d.removeAttribute('open');
+  d.removeAttribute('data-fallback'); $('report-download-overlay').classList.add('hidden');
+  if(wasOpen && restoreFocus && lastReport && myUser && !$('tab-report').classList.contains('hidden')) $('r-download').focus();
+}
+function openReportDownload() {
+  if(!lastReport || !myUser)return;
+  const d=$('report-download-dialog'); if(d.open)return;
+  if(typeof d.showModal==='function') {
+    try { d.showModal(); }
+    catch(e) { d.dataset.fallback='1'; $('report-download-overlay').classList.remove('hidden'); d.setAttribute('open',''); }
+  } else { d.dataset.fallback='1'; $('report-download-overlay').classList.remove('hidden'); d.setAttribute('open',''); }
+  $('r-xlsx').focus();
+}
+$('r-download').addEventListener('click',openReportDownload);
+$('report-download-cancel').addEventListener('click',()=>closeReportDownload());
+$('report-download-overlay').addEventListener('click',()=>closeReportDownload());
+$('report-download-dialog').addEventListener('cancel',e=>{e.preventDefault();closeReportDownload();});
+$('report-download-dialog').addEventListener('click',e=>{
+  if(e.target!==e.currentTarget)return;
+  const b=e.currentTarget.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeReportDownload();
+});
+document.addEventListener('keydown',e=>{
+  const d=$('report-download-dialog'); if(!d.open)return;
+  if(e.key==='Escape'){e.preventDefault();closeReportDownload();return;}
+  if(e.key==='Tab'){
+    const first=$('r-xlsx'),last=$('report-download-cancel'),active=document.activeElement;
+    if((e.shiftKey && (active===first || !d.contains(active))) || (!e.shiftKey && active===last)){
+      e.preventDefault();(e.shiftKey?last:first).focus();
+    }
+  }
+});
 $('r-generate').addEventListener('click', generateReport);
 $('r-print').addEventListener('click', printReport);
 function printReport() {
@@ -4217,16 +4265,18 @@ function printReport() {
   toast('This browser cannot print. Use \u201cDownload HTML\u201d and print that file instead.');
 }
 $('r-html').addEventListener('click', () => {
+  closeReportDownload();
   if (!lastReport) return;
   downloadFile('rafi-report_' + lastReport.from + '_to_' + lastReport.to + '.html', reportDoc(), 'text/html');
   toast('Report downloaded.');
 });
 $('r-csv').addEventListener('click', () => {
+  closeReportDownload();
   if (!lastReport) return;
   downloadFile('rafi-report_' + lastReport.from + '_to_' + lastReport.to + '.csv', reportCSV(), 'text/csv');
   toast('CSV downloaded.');
 });
-$('r-xlsx').addEventListener('click', downloadReportXLSX);
+$('r-xlsx').addEventListener('click', () => { closeReportDownload(); downloadReportXLSX(); });
 
 /* ---------- init ---------- */
 /* ---------- bottom "get the app" strip ---------- */
