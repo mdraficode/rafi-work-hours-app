@@ -119,7 +119,8 @@
   .e-tour{font-weight:600}
   .entry-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 70px rgba(0,0,0,.35)}
   .entry-dialog::backdrop{background:rgba(5,16,25,.62)}
-  #import-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
+  #import-dialog[data-fallback="1"][open],#paid-range-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
+  #paid-range-overlay:not(.hidden){position:fixed;inset:0;background:rgba(5,16,25,.62);z-index:99}
   .entry-dialog h2{font-size:19px;margin:0 0 8px}
   .entry-dialog input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
   .entry-dialog .field{margin:12px 0}
@@ -612,6 +613,13 @@
     <div class="report-actions"><button id="i-mark-paid" type="button" class="primary">✓ Mark as paid for selected range</button></div>
     <p id="i-paid-summary" class="hint" aria-live="polite"></p>
   </section>
+  <div id="paid-range-overlay" class="hidden" aria-hidden="true"></div>
+  <dialog id="paid-range-dialog" class="entry-dialog reopen-dialog" role="dialog" aria-modal="true" aria-labelledby="paid-range-title" aria-describedby="paid-range-description">
+    <h2 id="paid-range-title">Mark selected range as paid?</h2>
+    <div class="reopen-entry"><span id="paid-range-dates" class="reopen-date"></span><b id="paid-range-count"></b></div>
+    <p id="paid-range-description" class="hint">Only open entries in this date range will be marked paid. Entries outside the range will not change.</p>
+    <div class="dialog-actions"><button id="paid-range-cancel" class="ghost" type="button">Cancel</button><button id="paid-range-confirm" class="primary" type="button">Mark as paid</button></div>
+  </dialog>
 
   <!-- ============ REPORTS ============ -->
   <section id="tab-report" class="card hidden">
@@ -862,7 +870,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-14</small></footer>
+  <footer><small>Website build: sync-pay-15</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -3218,6 +3226,7 @@ function gateErr(msg) { const e = $('gate-err'); if (e) e.textContent = msg || '
 const APP_TABS = ['new', 'log', 'income', 'report', 'backup', 'password'];
 
 async function enterApp(user, freshFile) {
+  closePaidRangePrompt();
   cancelPendingImport();
   clearRecordDateOptions();
   clearCurrentReport();
@@ -3281,6 +3290,7 @@ async function enterApp(user, freshFile) {
   if(pendingMigration)renderMigration(); else cloudSync();
 }
 function enterAdmin() {
+  closePaidRangePrompt();
   cancelPendingImport();
   clearRecordDateOptions();
   clearCurrentReport();
@@ -3316,7 +3326,7 @@ function logout() {
   if (nm && !confirm('Log out of ' + nm + '?')) return;
   resetRequestSerial++; resetFlow = null;
   keyOperationSerial++; // Ignore a key verification that finishes after logout.
-  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closeNotePop(); cancelPendingImport();
+  closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closePaidRangePrompt(); closeNotePop(); cancelPendingImport();
   clearCurrentReport(); clearSensitiveFields(); clearRecordDateOptions();
   myUser = null; isAdmin = false; selectedWorkerId = null; workerJournal=null; latestSyncConflict=null; latestRateReview=null; payDraft={}; unsavedMemory=false; payUnavailable=false; pendingMigration=null;
   state = emptyRecord();
@@ -4045,6 +4055,7 @@ $('worker-detail').addEventListener('click', (e) => {
 /* ---------- events: app tabs ---------- */
 document.querySelectorAll('#main-tabs .tab').forEach(btn => {
   btn.addEventListener('click', () => {
+    if(pendingPaidRange) closePaidRangePrompt();
     document.querySelectorAll('#main-tabs .tab').forEach(b => b.classList.toggle('active', b === btn));
     APP_TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
     if (btn.dataset.tab === 'backup') renderGhUi();
@@ -4057,17 +4068,67 @@ $('f-add').addEventListener('click', addEntry);
 $('i-from').addEventListener('change', renderIncome);
 $('i-to').addEventListener('change', renderIncome);
 $('i-rate').addEventListener('input', () => { state.hourlyRate = parseNum($('i-rate').value) || null; save(); renderIncome(); });
-$('i-mark-paid').addEventListener('click', () => {
-  const from = $('i-from').value, to = $('i-to').value;
-  if (!from || !to || from > to) { toast('Choose a valid date range first.'); return; }
-  const inRange = state.entries.filter(e => e.date >= from && e.date <= to);
-  const open = inRange.filter(e => !entryIsPaid(e, state));
-  if (!open.length) { toast(inRange.length ? 'All entries in this range are already paid.' : 'No entries in this range.'); return; }
-  if (!confirm(`Mark work records from ${fmtDate(from)} to ${fmtDate(to)} as paid?\n\n${open.length} open ${open.length === 1 ? 'entry' : 'entries'} will be marked paid. Records outside this range will not be changed.`)) return;
-  open.forEach(e => { e.paid = true; e.paidExclude = false; });
-  const saved = save(); renderLog(); updatePaidPill(); renderIncome();
-  if (lastReport) $('report-area').innerHTML = `<div class="report">${buildReportBody(lastReport.from, lastReport.to)}</div>`;
-  if (saved) toast(`${open.length} ${open.length === 1 ? 'entry' : 'entries'} marked paid.`);
+// Keep the reviewed range and record snapshot together while the in-app dialog is open.
+let pendingPaidRange = null;
+function closePaidRangePrompt() {
+  const d=$('paid-range-dialog'); pendingPaidRange=null;
+  if(d.open && typeof d.close==='function') d.close(); else d.removeAttribute('open');
+  d.removeAttribute('data-fallback'); $('paid-range-overlay').classList.add('hidden');
+  $('i-mark-paid').disabled=false;
+  if(myUser)renderIncome();
+}
+function openPaidRangePrompt() {
+  if(!myUser || pendingPaidRange)return;
+  const from=$('i-from').value, to=$('i-to').value;
+  if(!from || !to || from>to){toast('Choose a valid date range first.');return;}
+  const inRange=state.entries.filter(e=>e.date>=from && e.date<=to);
+  const open=inRange.filter(e=>!entryIsPaid(e,state));
+  if(!open.length){toast(inRange.length?'All entries in this range are already paid.':'No entries in this range.');return;}
+  pendingPaidRange={userId:myUser.id,journal:workerJournal,state:JSON.stringify(state),meta:JSON.stringify(payDraft),from,to,openedAt:performance.now()};
+  $('paid-range-dates').textContent=fmtDate(from)+' – '+fmtDate(to);
+  $('paid-range-count').textContent=open.length+' open '+(open.length===1?'entry':'entries');
+  const d=$('paid-range-dialog');$('i-mark-paid').disabled=true;
+  if(typeof d.showModal==='function'){if(!d.open)d.showModal();}
+  else {d.dataset.fallback='1';$('paid-range-overlay').classList.remove('hidden');d.setAttribute('open','');}
+  $('paid-range-cancel').focus();
+}
+function confirmPaidRange(ev) {
+  const p=pendingPaidRange;
+  if(!p || (ev && ev.isTrusted && performance.now()-p.openedAt<300))return;
+  if(!myUser || myUser.id!==p.userId || workerJournal!==p.journal || JSON.stringify(state)!==p.state || JSON.stringify(payDraft)!==p.meta || $('i-from').value!==p.from || $('i-to').value!==p.to){
+    closePaidRangePrompt();toast('Work records or the range changed. Review the range and try again.');return;
+  }
+  try {
+    if(workerJournal && localStorage.getItem(workerJournal.key)!==workerJournal.lastRaw){closePaidRangePrompt();toast('Another tab changed your work log. Review it before marking paid.');return;}
+  } catch(e) {closePaidRangePrompt();toast('Could not check local storage. No paid status was changed.');return;}
+  const open=state.entries.filter(e=>e.date>=p.from && e.date<=p.to && !entryIsPaid(e,state));
+  if(!open.length){closePaidRangePrompt();toast('The selected entries are already paid.');return;}
+  closePaidRangePrompt();
+  open.forEach(e=>{e.paid=true;e.paidExclude=false;});
+  const saved=save();renderLog();updatePaidPill();renderIncome();
+  if(lastReport)$('report-area').innerHTML=`<div class="report">${buildReportBody(lastReport.from,lastReport.to)}</div>`;
+  if(saved)toast(`${open.length} ${open.length===1?'entry':'entries'} marked paid.`);
+}
+$('i-mark-paid').addEventListener('click',openPaidRangePrompt);
+$('paid-range-cancel').addEventListener('click',closePaidRangePrompt);
+$('paid-range-confirm').addEventListener('click',confirmPaidRange);
+$('paid-range-overlay').addEventListener('click',closePaidRangePrompt);
+$('paid-range-dialog').addEventListener('cancel',e=>{e.preventDefault();closePaidRangePrompt();});
+document.addEventListener('keydown',e=>{
+  const d=$('paid-range-dialog');if(!d.open)return;
+  if(e.key==='Escape'){e.preventDefault();closePaidRangePrompt();return;}
+  // Older WebViews without showModal need an explicit keyboard focus loop.
+  if(e.key==='Tab' && d.dataset.fallback==='1'){
+    const first=$('paid-range-cancel'),last=$('paid-range-confirm'),active=document.activeElement;
+    if((e.shiftKey && (active===first || !d.contains(active))) || (!e.shiftKey && active===last)){
+      e.preventDefault();(e.shiftKey?last:first).focus();
+    }
+  }
+});
+$('paid-range-dialog').addEventListener('click',e=>{
+  if(e.target!==e.currentTarget)return;
+  const box=e.currentTarget.getBoundingClientRect();
+  if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closePaidRangePrompt();
 });
 document.querySelectorAll('.presets button[data-range]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.range, $('i-from'), $('i-to'), renderIncome)));
 document.querySelectorAll('.presets button[data-range-report]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.rangeReport, $('r-from'), $('r-to'))));
