@@ -793,6 +793,7 @@
     <div class="backup">
       <button id="b-export" class="ghost">⬇ Export my data (JSON)</button>
       <button id="b-import" class="ghost">⬆ Import my data (JSON)</button>
+      <button id="b-earlier-copies" class="ghost" type="button" hidden>⬇ Export earlier device copy</button>
       <input id="b-file" type="file" accept="application/json,.json" hidden>
     </div>
   </section>
@@ -923,7 +924,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-23</small></footer>
+  <footer><small>Website build: sync-pay-24</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1055,6 +1056,7 @@ const STORAGE_KEY = 'arctic-tour-time-logger-v1';
 const GH_TOKEN_KEY = 'rafi-work-hours-gh-token';
 const SESSION_KEY = 'rafi-work-hours-session';
 const CACHE_PREFIX = 'rafi-work-hours-cache-';
+const LEGACY_ARCHIVE_PREFIX = 'rafi-work-hours-earlier-copy-';
 const GH_REPO = 'mdraficode/rafi-work-hours';
 const GH_FILE = 'data/records.json';
 const $ = id => document.getElementById(id);
@@ -1167,6 +1169,55 @@ function loadCache(userId) {
     const raw = localStorage.getItem(CACHE_PREFIX + userId);
     return raw ? normalizeRecord(JSON.parse(raw)) : null;
   } catch (e) { return null; }
+}
+// Preserve pre-upgrade device copies independently of the active cache.
+// They are local to this browser and can be exported from Backup.
+function earlierCopyPrefix(userId) { return LEGACY_ARCHIVE_PREFIX + encodeURIComponent(userId) + ':'; }
+function earlierCopyKeys(userId) {
+  const prefix=earlierCopyPrefix(userId), keys=[];
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k && k.startsWith(prefix))keys.push(k);}
+  return keys.sort();
+}
+function archiveEarlierCopy(userId,raw) {
+  if(typeof raw!=='string')throw Error('No device copy to preserve');
+  let key;for(let n=0;n<10;n++){const k=earlierCopyPrefix(userId)+newId();if(localStorage.getItem(k)===null){key=k;break;}}
+  if(!key)throw Error('Could not preserve earlier device copy');
+  const value=JSON.stringify({capturedAt:new Date().toISOString(),raw});
+  localStorage.setItem(key,value);
+  if(localStorage.getItem(key)!==value)throw Error('Could not verify earlier device copy');
+}
+function updateEarlierCopyButton() {
+  const button=$('b-earlier-copies');
+  try{button.hidden=!myUser || earlierCopyKeys(myUser.id).length===0;}catch(e){button.hidden=true;}
+}
+function exportEarlierCopies() {
+  if(!myUser)return;
+  try {
+    const copies=earlierCopyKeys(myUser.id).map(k=>JSON.parse(localStorage.getItem(k)));
+    if(!copies.length){updateEarlierCopyButton();toast('No earlier device copy on this browser.');return;}
+    // This is a recovery archive, not an importable replacement backup: the
+    // old device copy has no independently verified historical pay metadata.
+    const data={app:'rafi-work-hours-earlier-device-copies',version:1,worker:myUser.name,
+      notice:'Earlier device copies only; pay details were not independently verified. Do not use as a replacement backup without review.',copies};
+    downloadFile('earlier-device-copies-'+keyOf(new Date())+'.json',JSON.stringify(data,null,2),'application/json');
+    toast('Earlier device copy exported.');
+  } catch(e){toast('Could not export the earlier device copy.');}
+}
+// A legacy cache is safely additive only if every local entry and all other
+// fields match the shared copy. We never interpret absence as a cloud delete.
+function sharedHasEarlierCopy(raw,remote) {
+  try {
+    const original=JSON.parse(raw);validateRecordForWrite(original);
+    const old=normalizeRecord(original),shared=normalizeRecord(remote);
+    if(original.entries.length!==old.entries.length)return false;
+    const stable=x=>x===undefined?'undefined':x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
+    const localFields={...old},remoteFields={...shared};
+    delete localFields.entries;delete remoteFields.entries;delete localFields.updatedAt;delete remoteFields.updatedAt;
+    if(stable(localFields)!==stable(remoteFields))return false;
+    const remoteById=new Map(shared.entries.map(e=>[e.id,e]));
+    if(remoteById.size!==shared.entries.length)return false;
+    return old.entries.every(e=>remoteById.has(e.id)&&stable(e)===stable(remoteById.get(e.id)));
+  } catch(e) {return false;}
 }
 const mergeModule=(()=>{
 /* Staging prototype: 3-way merge of a single worker record.
@@ -3176,17 +3227,17 @@ function renderMigration(){
   const groups=[];
   for(const id of new Set([...remote.keys(),...local.keys()])){
     const a=local.get(id)||null,b=remote.get(id)||null;
-    if(JSON.stringify(a)!==JSON.stringify(b))groups.push({type:'entry',id,local:a,remote:b});
+    if(a && JSON.stringify(a)!==JSON.stringify(b))groups.push({type:'entry',id,local:a,remote:b});
   }
-  for(const id of ['paidUpToDate','hourlyRate'])if(m.local[id]!==m.remote[id])groups.push({type:'record-field',id,local:m.local[id],remote:m.remote[id]});
+  for(const id of new Set([...Object.keys(m.local),...Object.keys(m.remote)])){if(id==='entries'||id==='updatedAt')continue;if(JSON.stringify(m.local[id])!==JSON.stringify(m.remote[id]))groups.push({type:'record-field',id,local:m.local[id],remote:m.remote[id]});}
   m.groups=groups;
   const describe=(value,type)=>{
-    if(value===null)return type==='entry'?'Not in this copy':'Not set';
-    if(type!=='entry')return String(value);
+    if(value===null || value===undefined)return type==='entry'?'Not in this copy':'Not set';
+    if(type!=='entry')return typeof value==='object'?JSON.stringify(value):String(value);
     const extra=Object.fromEntries(Object.entries(value).filter(([k])=>!['id','date','tourId','tourName','hours','note','paid','paidExclude'].includes(k)));
     return ['ID '+value.id,value.date,value.tourName,fmtNum(value.hours)+' payable h',value.note?'Note: '+value.note:'',value.paid?'Individually paid':'Not individually marked paid',value.paidExclude?'Open exception':'',Object.keys(extra).length?'Additional fields: '+JSON.stringify(extra):''].filter(Boolean).join(' · ');
   };
-  $('migration-list').innerHTML=groups.length?groups.map((c,i)=>'<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(c.type==='entry'?'Work entry':c.id==='hourlyRate'?'Worker hourly rate':'Paid-up-to date')+'</legend>'+
+  $('migration-list').innerHTML=groups.length?groups.map((c,i)=>'<fieldset style="margin:12px 0;padding:10px"><legend>'+esc(c.type==='entry'?'Work entry':c.id==='hourlyRate'?'Worker hourly rate':c.id==='paidUpToDate'?'Paid-up-to date':c.id)+'</legend>'+
     '<label style="display:block"><input type="radio" name="migration-choice-'+i+'" value="local"> Previous device copy: '+esc(describe(c.local,c.type))+'</label>'+
     '<label style="display:block"><input type="radio" name="migration-choice-'+i+'" value="remote"> Shared record: '+esc(describe(c.remote,c.type))+'</label></fieldset>').join(''):'<p>Only the entry order differs. Apply to keep the shared order.</p>';
   $('migration-error').textContent='';const d=$('migration-dialog');if(!d.open&&typeof d.showModal==='function')d.showModal();else if(!d.open)d.setAttribute('open','');
@@ -3201,16 +3252,17 @@ $('migration-apply').addEventListener('click',()=>{
   m.groups.forEach((c,i)=>{
     const selected=document.querySelector('input[name="migration-choice-'+i+'"]:checked');if(!selected)throw Error('Choose a version for every difference.');
     const chosen=c[selected.value];
-    if(c.type==='record-field'){desired[c.id]=chosen;return;}
+    if(c.type==='record-field'){if(chosen===undefined)delete desired[c.id];else desired[c.id]=chosen;return;}
     const ix=desired.entries.findIndex(e=>e.id===c.id);if(ix>=0)desired.entries.splice(ix,1);
     if(chosen){
       if(metadata[c.id] && JSON.stringify(sidecarModule.sourceOf(chosen))!==JSON.stringify(metadata[c.id].source))throw Error('That device entry conflicts with saved pay details. Choose the shared entry or request manual recovery.');
       desired.entries.push(JSON.parse(JSON.stringify(chosen)));
     }else delete metadata[c.id];
   });
+  archiveEarlierCopy(m.userId,m.cacheRaw);
   m.journal.initializeWithDraft(m.remote,m.metadata,desired,metadata);
   workerJournal=m.journal;state=normalizeRecord(desired);payDraft=metadata;payUnavailable=false;pendingMigration=null;
-  writeCache();renderAll();$('i-rate').value=state.hourlyRate!=null?String(state.hourlyRate):'';
+  writeCache();updateEarlierCopyButton();renderAll();$('i-rate').value=state.hourlyRate!=null?String(state.hourlyRate):'';
   const d=$('migration-dialog');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open');
   setCloudStatus('saving');scheduleCloudPush();
  }catch(e){$('migration-error').textContent=e.message;}
@@ -3396,7 +3448,13 @@ async function enterApp(user, freshFile) {
         const comparable=x=>JSON.stringify({...normalizeRecord(x),updatedAt:null});
         if(comparable(previous)!==comparable(remote)){
           pendingMigration={userId:user.id,journal:workerJournal,cacheRaw,local:previous,remote,metadata};
-          throw Error('Previous local data differs from the shared record; review is required before upgrading.');
+          if(!sharedHasEarlierCopy(cacheRaw,remote))
+            throw Error('Previous local data differs from the shared record; review is required before upgrading.');
+          // No local-only or changed entries/fields: retain the exact older
+          // browser copy before adopting the verified shared snapshot.
+          if(localStorage.getItem(CACHE_PREFIX+user.id)!==cacheRaw){pendingMigration=null;throw Error('The earlier device copy changed in another tab.');}
+          archiveEarlierCopy(user.id,cacheRaw);
+          pendingMigration=null;
         }
       }
       workerJournal.initialize(remote,metadata);
@@ -3405,6 +3463,7 @@ async function enterApp(user, freshFile) {
   } catch(e) { workerJournal=null; state=loadCache(user.id)||rec; payDraft={}; payUnavailable=true; }
   latestSyncConflict=null;latestRateReview=null;
   if(workerJournal)writeCache();
+  updateEarlierCopyButton();
   try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
   $('app-title').textContent = user.name + "'s Work Record";
   document.title = user.name + "'s Work Record";
@@ -4298,6 +4357,7 @@ window.addEventListener('resize', resizePackageNames);
 $('pkg-list').addEventListener('click', onPkgClick);
 $('p-add').addEventListener('click', addPackage);
 $('b-export').addEventListener('click', exportData);
+$('b-earlier-copies').addEventListener('click', exportEarlierCopies);
 $('b-import').addEventListener('click', () => $('b-file').click());
 $('b-file').addEventListener('change', onImport);
 $('theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
