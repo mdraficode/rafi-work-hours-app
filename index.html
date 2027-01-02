@@ -212,6 +212,8 @@
   .rep-table.kv td:first-child{color:var(--muted);width:45%}
   .rep-table tr.rp-paid td{opacity:.55}
   .rep-foot{margin-top:18px;color:var(--muted);font-size:12px;text-align:center}
+  /* Hide the explanatory footer only in the on-screen report. */
+  @media screen{#report-area .rep-foot{display:none}}
   /* --- dark theme (deep, low-glare, easy on the eyes) --- */
   :root[data-theme="dark"]{
     color-scheme:dark;
@@ -933,7 +935,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-26</small></footer>
+  <footer><small>Website build: sync-pay-27</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
