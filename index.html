@@ -255,6 +255,9 @@
   :root[data-theme="dark"] .mini:hover{background:#101d29}
   :root[data-theme="dark"] .mini.danger:hover{background:#281517;border-color:#472426}
   :root[data-theme="dark"] .wd-del{background:#1c1113;border-color:#472426}
+  /* Keep indicator geometry unchanged while hiding their outlines in dark mode. */
+  :root[data-theme="dark"] #paid-pill,
+  :root[data-theme="dark"] #cloud-pill{border-color:transparent}
   :root[data-theme="dark"] .pill,
   :root[data-theme="dark"] .theme-btn,
   :root[data-theme="dark"] .info-btn{background:#0a1016}
@@ -975,7 +978,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-30</small></footer>
+  <footer><small>Website build: sync-pay-31</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
