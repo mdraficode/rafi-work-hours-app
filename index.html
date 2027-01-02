@@ -264,15 +264,10 @@
   :root[data-theme="dark"] .launch-screen{background:radial-gradient(ellipse at 50% 5%,#133148 0,transparent 55%),linear-gradient(165deg,#0b1925,#050b11)}
   .launch-content{width:min(100%,360px);margin:auto;display:flex;flex-direction:column;align-items:center}
   .launch-logo{width:78px;height:78px;display:grid;place-items:center;border-radius:25px;background:linear-gradient(145deg,#3098db,#1769aa);color:white;font-size:42px;line-height:1;box-shadow:0 16px 36px rgba(12,94,155,.24)}
-  .launch-kicker{color:var(--accent);font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin:28px 0 9px}
-  .launch-title{font-size:clamp(24px,5.2vw,30px);line-height:1.15;letter-spacing:-.6px;margin:0;color:var(--ink)}
-  .launch-tagline{margin:11px 0 0;color:var(--muted);font-size:14px;line-height:1.5}
-  .launch-status{width:100%;margin-top:42px;padding:20px 18px;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--shadow);display:flex;align-items:center;gap:15px;text-align:left}
-  .launch-spinner{width:30px;height:30px;flex:none;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:launch-spin .85s linear infinite}
-  .launch-copy{min-width:0;flex:1}
-  .launch-status-title{display:block;color:var(--ink);font-size:14px;font-weight:750;line-height:1.35}
-  .launch-status-detail{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45}
-  .launch-bottom{margin:28px 0 0;color:var(--muted);font-size:11px;letter-spacing:.2px}
+  .launch-name{font-size:clamp(21px,5vw,27px);font-weight:750;line-height:1.15;letter-spacing:-.5px;margin:28px 0 0;color:var(--ink)}
+  .launch-status{margin-top:36px;display:flex;align-items:center;justify-content:center}
+  .launch-spinner{width:28px;height:28px;flex:none;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:launch-spin .85s linear infinite}
+  .launch-copy{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
   @keyframes launch-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion:reduce){.launch-spinner{animation:none;border-right-color:var(--accent)}}
   /* --- login gate --- */
@@ -493,14 +488,11 @@
   <div id="launch-screen" class="launch-screen" role="status" aria-live="polite" aria-atomic="true">
     <div class="launch-content">
       <div class="launch-logo" aria-hidden="true">❄</div>
-      <p class="launch-kicker">Work Hour Records</p>
-      <h1 class="launch-title">Your work, in one place.</h1>
-      <p class="launch-tagline">Your hours and records, ready when you are.</p>
+      <h1 class="launch-name">Work Hour Records</h1>
       <div class="launch-status">
         <span class="launch-spinner" aria-hidden="true"></span>
         <div class="launch-copy"><span id="launch-status-title" class="launch-status-title">Opening your app…</span><span id="launch-status-detail" class="launch-status-detail">Getting everything ready.</span></div>
       </div>
-      <p class="launch-bottom">Work Hour Records</p>
       <noscript><p class="hint">JavaScript is needed to open your records. Please enable it and reload.</p></noscript>
     </div>
   </div>
