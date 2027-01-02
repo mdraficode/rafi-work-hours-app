@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
+<script>
+  // Apply the already saved preference before the first paint; never change it here.
+  try { var t=localStorage.getItem('rafi-work-hours-theme'); document.documentElement.dataset.theme=(t==='dark'||t==='light')?t:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'); } catch(e) {}
+</script>
 <title>Work Hour Records</title>
 <style>
   :root{
@@ -255,6 +259,22 @@
   :root[data-theme="dark"] .theme-btn:hover,
   :root[data-theme="dark"] .info-btn:hover{background:#101d29}
   :root[data-theme="dark"] .empty{background:transparent}
+  /* Full-screen progress while the shared app initializes or signs in. */
+  .launch-screen{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;overflow:auto;padding:calc(32px + env(safe-area-inset-top,0px)) 24px calc(32px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 6%,#dceffc 0,transparent 54%),linear-gradient(165deg,#f6fbfe,#e5f1f8);text-align:center}
+  :root[data-theme="dark"] .launch-screen{background:radial-gradient(ellipse at 50% 5%,#133148 0,transparent 55%),linear-gradient(165deg,#0b1925,#050b11)}
+  .launch-content{width:min(100%,360px);margin:auto;display:flex;flex-direction:column;align-items:center}
+  .launch-logo{width:78px;height:78px;display:grid;place-items:center;border-radius:25px;background:linear-gradient(145deg,#3098db,#1769aa);color:white;font-size:42px;line-height:1;box-shadow:0 16px 36px rgba(12,94,155,.24)}
+  .launch-kicker{color:var(--accent);font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin:28px 0 9px}
+  .launch-title{font-size:clamp(24px,5.2vw,30px);line-height:1.15;letter-spacing:-.6px;margin:0;color:var(--ink)}
+  .launch-tagline{margin:11px 0 0;color:var(--muted);font-size:14px;line-height:1.5}
+  .launch-status{width:100%;margin-top:42px;padding:20px 18px;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--shadow);display:flex;align-items:center;gap:15px;text-align:left}
+  .launch-spinner{width:30px;height:30px;flex:none;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:launch-spin .85s linear infinite}
+  .launch-copy{min-width:0;flex:1}
+  .launch-status-title{display:block;color:var(--ink);font-size:14px;font-weight:750;line-height:1.35}
+  .launch-status-detail{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45}
+  .launch-bottom{margin:28px 0 0;color:var(--muted);font-size:11px;letter-spacing:.2px}
+  @keyframes launch-spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.launch-spinner{animation:none;border-right-color:var(--accent)}}
   /* --- login gate --- */
   .gate{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px}
   .gate-card{max-width:540px;width:100%}
@@ -470,6 +490,20 @@
 </style>
 </head>
 <body>
+  <div id="launch-screen" class="launch-screen" role="status" aria-live="polite" aria-atomic="true">
+    <div class="launch-content">
+      <div class="launch-logo" aria-hidden="true">❄</div>
+      <p class="launch-kicker">Work Hour Records</p>
+      <h1 class="launch-title">Your work, in one place.</h1>
+      <p class="launch-tagline">Your hours and records, ready when you are.</p>
+      <div class="launch-status">
+        <span class="launch-spinner" aria-hidden="true"></span>
+        <div class="launch-copy"><span id="launch-status-title" class="launch-status-title">Opening your app…</span><span id="launch-status-detail" class="launch-status-detail">Getting everything ready.</span></div>
+      </div>
+      <p class="launch-bottom">Work Hour Records</p>
+      <noscript><p class="hint">JavaScript is needed to open your records. Please enable it and reload.</p></noscript>
+    </div>
+  </div>
   <!-- ============ LOGIN GATE ============ -->
   <div id="gate" class="gate hidden">
     <div class="card gate-card">
@@ -527,7 +561,7 @@
           <button id="gn-submit" class="primary" type="button" style="width:100%">Create account &amp; log in</button>
         </div>
         <div id="gpane-admin" class="hidden"></div>
-        <p id="gate-err" class="hint err" style="margin-top:12px;min-height:1.2em"></p>
+        <p id="gate-err" class="hint err" role="alert" style="margin-top:12px;min-height:1.2em"></p>
       </div>
      </div>
       <div id="gate-info" class="gate-info hidden" role="region" aria-labelledby="gate-info-title">
@@ -558,7 +592,7 @@
     </div>
   </div>
 
-<div class="wrap" id="app">
+<div class="wrap hidden" id="app">
   <header>
     <div class="brand">
       <div class="logo">❄</div>
@@ -935,7 +969,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-27</small></footer>
+  <footer><small>Website build: sync-pay-28</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -3419,6 +3453,24 @@ function closeGateInfo() {
   main.classList.remove('hidden');
   const b = $('gate-info-btn'); if (b) b.setAttribute('aria-expanded', 'false');
 }
+let launchSlowTimer=0,authOperationInProgress=false;
+function showLaunchScreen(title,detail) {
+  clearTimeout(launchSlowTimer);
+  $('launch-status-title').textContent=title;
+  $('launch-status-detail').textContent=detail;
+  $('launch-screen').classList.remove('hidden');
+  launchSlowTimer=setTimeout(()=>{
+    if(!$('launch-screen').classList.contains('hidden'))$('launch-status-detail').textContent='Taking longer than usual. Please check your connection.';
+  },12000);
+}
+function hideLaunchScreen() { clearTimeout(launchSlowTimer);$('launch-screen').classList.add('hidden'); }
+function beginAuthLoading(title,detail) {
+  if(authOperationInProgress)return false;
+  authOperationInProgress=true;showLaunchScreen(title,detail);return true;
+}
+function afterNextPaint() {
+  return new Promise(resolve=>{if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>setTimeout(resolve,0));else setTimeout(resolve,0);});
+}
 function showGate(mode) {
   const gate = $('gate'), app = $('app');
   gate.classList.remove('hidden');
@@ -3428,6 +3480,7 @@ function showGate(mode) {
   $('gate-token').classList.toggle('hidden', mode !== 'token');
   $('gate-login').classList.toggle('hidden', mode !== 'login');
   if (mode === 'login') renderAdminPane();
+  if (mode !== 'checking') hideLaunchScreen();
 }
 function gateErr(msg) { const e = $('gate-err'); if (e) e.textContent = msg || ''; }
 const APP_TABS = ['new', 'log', 'income', 'report', 'backup', 'password'];
@@ -3502,6 +3555,7 @@ async function enterApp(user, freshFile) {
   applyTheme(initialTheme());
   setCloudStatus(!workerJournal ? 'warn' : ghToken() ? 'saving' : 'off');
   if(pendingMigration)renderMigration(); else cloudSync();
+  hideLaunchScreen();
 }
 function enterAdmin() {
   closePaidRangePrompt();
@@ -3533,6 +3587,7 @@ function enterAdmin() {
   const g = $('gate'), a = $('app');
   g.classList.add('hidden');
   a.classList.remove('hidden');
+  hideLaunchScreen();
 }
 function logout() {
   if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
@@ -3567,8 +3622,10 @@ function clearLoginFailures() {
 async function doWorkerLogin() {
   const name = $('gl-name').value.trim(), pw = $('gl-pass').value;
   if (!name || !pw) { gateErr('Enter your name and password.'); return; }
+  if(!beginAuthLoading('Signing in…','Checking your details and opening your records.'))return;
   gateErr('');
   try {
+    await afterNextPaint();
     const { file } = await fetchCloud();
     if (!file) throw new Error('The shared record could not be found. Contact the admin.');
     gData = isV1(file) ? virtualFileFromV1(file) : normalizeFile(file);
@@ -3582,15 +3639,18 @@ async function doWorkerLogin() {
     }
     clearLoginFailures();
     $('gl-pass').value = '';
-    enterApp(u, gData);
-  } catch (e) { gateErr(e.message); }
+    await enterApp(u, gData);
+  } catch (e) { gateErr(e.message || 'Could not sign in. Please try again.'); }
+  finally { authOperationInProgress=false;hideLaunchScreen(); }
 }
 async function doWorkerSignup() {
   const name = $('gn-name').value.trim(), pw = $('gn-pass').value;
   if (name.length < 2) { gateErr('Enter your full name (at least 2 characters).'); return; }
   if (pw.length < 4) { gateErr('Choose a password with at least 4 characters.'); return; }
+  if(!beginAuthLoading('Creating your account…','Please wait while your account is prepared.'))return;
   gateErr('');
   try {
+    await afterNextPaint();
     const { file } = await fetchCloud();
     if (file && !isV1(file)) {
       gData = normalizeFile(file);
@@ -3602,8 +3662,9 @@ async function doWorkerSignup() {
       base.users.push(u);
       base.records[u.id] = newWorkerRecord();
     }, 'feat: new worker account — ' + u.name);
-    enterApp(u, gData);
-  } catch (e) { gateErr(e.message); }
+    await enterApp(u, gData);
+  } catch (e) { gateErr(e.message || 'Could not create your account. Please try again.'); }
+  finally { authOperationInProgress=false;hideLaunchScreen(); }
 }
 function renderAdminPane() {
   const pane = $('gpane-admin');
@@ -3626,15 +3687,18 @@ function renderAdminPane() {
 async function doAdminLogin() {
   const pw = $('ga-pass').value;
   if (!pw) { gateErr('Enter the admin password.'); return; }
+  if(!beginAuthLoading('Signing in…','Checking your details and opening the admin panel.'))return;
   gateErr('');
   try {
+    await afterNextPaint();
     const { file } = await fetchCloud();
     gData = file ? baseFile(file) : baseFile(null);
     if (!(await checkAdminPassword(gData.admin, pw))) throw new Error('Wrong admin password.');
     $('ga-pass').value = '';
     $('ga-fa').classList.add('hidden');
     enterAdmin();
-  } catch (e) { gateErr(e.message); }
+  } catch (e) { gateErr(e.message || 'Could not sign in. Please try again.'); }
+  finally { authOperationInProgress=false;hideLaunchScreen(); }
 }
 async function connectGateKey() {
   const t = $('gate-key').value.trim();
@@ -3699,7 +3763,7 @@ async function boot() {
     if (sessId === 'admin') { enterAdmin(); return; }
     if (sessId) {
       const u = gData.users.find(x => x.id === sessId);
-      if (u) { enterApp(u, gData); return; }
+      if (u) { await enterApp(u, gData); return; }
     }
     showGate('login');
   } catch (e) {
@@ -4489,7 +4553,11 @@ async function refreshAppVersionNote() {
   } catch (e) { /* offline or blocked: keep the default line */ }
 }
 
-(function init() {
+(async function init() {
+ try {
+  applyTheme(initialTheme());
+  showLaunchScreen('Opening your app…','Getting everything ready.');
+  await afterNextPaint();
   const years = dateRangeOptions();
   const now = new Date();
   const todayKey = keyOf(now);
@@ -4506,7 +4574,12 @@ async function refreshAppVersionNote() {
   setInterval(() => {
     try { if (document.visibilityState === 'visible') { if (isAdmin) adminTick(); else if (myUser) cloudSync(); } } catch (e) {}
   }, 30000);
-  boot();
+  await boot();
+ } catch(e) {
+  showGate(ghToken() ? 'login' : 'token');
+  if(ghToken())gateErr('The app could not finish opening. Please try again.');
+  else $('gate-key-msg').textContent='The app could not finish opening. Please try again.';
+ }
 })();
 </script>
 </body>
