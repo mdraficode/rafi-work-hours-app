@@ -33,7 +33,7 @@
     background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:var(--shadow)}
   h1{font-size:20px;margin:0;letter-spacing:.2px}
   .sub{margin:0;color:var(--muted);font-size:13px}
-  .pill{padding:8px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);font-size:13px;box-shadow:var(--shadow);white-space:nowrap;line-height:1.25;min-height:36px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;text-align:center}
+  .pill{padding:8px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);font-size:13px;box-shadow:var(--shadow);white-space:nowrap}
   .pill.paid{background:var(--paid-bg);border-color:#bfe3cb;color:var(--paid);font-weight:600}
   nav.tabs{display:flex;gap:6px;background:linear-gradient(165deg, var(--card-top), var(--card-bot));border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:var(--shadow);margin-bottom:16px;flex-wrap:wrap}
   .tab{border:0;background:transparent;padding:9px 14px;border-radius:10px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -180,7 +180,13 @@
   .head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .theme-btn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:18px;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;padding:0}
   .theme-btn:hover{background:var(--accent-soft)}
-  .pill.cloud{font-weight:600;min-width:132px;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+  .pill.cloud{font-weight:600}
+  /* Match the original Saved pill exactly; Saving occupies that same space. */
+  .cloud-status-slot{display:inline-block;position:relative;max-width:100%;min-width:0}
+  .cloud-status-measure{display:none;visibility:hidden;pointer-events:none;white-space:nowrap!important}
+  .cloud-status-slot.stable .cloud-status-measure{display:block}
+  .cloud-status-slot.stable #cloud-pill{position:absolute;inset:0;box-sizing:border-box;white-space:nowrap}
+  .cloud-status-slot.stable #cloud-pill.saving{padding-left:2px;padding-right:2px;text-align:center}
   .pill.cloud.ok{background:var(--paid-bg);border-color:#bfe3cb;color:var(--paid)}
   .pill.cloud.warn{background:var(--dbl-bg);border-color:var(--dbl-line);color:var(--dbl)}
   /* --- report --- */
@@ -332,12 +338,10 @@
     .wrap > header .logo{width:46px;height:46px;flex:none;border-radius:16px;box-shadow:0 8px 18px rgba(14,107,168,.2)}
     .wrap > header h1{font-size:19px;letter-spacing:-.35px;line-height:1.2;overflow-wrap:anywhere}
     .wrap > header .sub{font-size:12.5px;margin-top:4px}
-    .head-right{width:100%;gap:7px;align-items:stretch;flex-wrap:nowrap}
-    .head-right .pill{padding:7px 10px;font-size:11px;line-height:1.25;white-space:nowrap;box-shadow:none;max-width:none;min-height:38px}
-    .head-right #paid-pill{flex:1 1 auto;min-width:0;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis}
-    .head-right #cloud-pill{flex:0 0 auto;min-width:116px}
-    .head-right #logout-btn{margin-left:auto;min-height:38px;padding:7px 10px;font-size:12px;border-radius:12px;flex:0 0 auto}
-    .head-right .theme-btn{width:38px;min-height:38px;height:38px;border-radius:12px;box-shadow:none;flex:none}
+    .head-right{width:100%;gap:7px;align-items:center}
+    .head-right .pill{padding:6px 9px;font-size:11px;line-height:1.3;white-space:normal;box-shadow:none;max-width:100%}
+    .head-right #logout-btn{margin-left:auto;min-height:38px;padding:7px 10px;font-size:12px;border-radius:12px}
+    .head-right .theme-btn{width:38px;height:38px;border-radius:12px;box-shadow:none;flex:none}
     .card{padding:20px 17px;border-radius:22px;background:var(--card);box-shadow:0 12px 30px rgba(18,42,58,.065);margin-bottom:14px;min-width:0}
     :root[data-theme="dark"] .card{box-shadow:0 12px 30px rgba(0,0,0,.2)}
     .card h2{font-size:20px;letter-spacing:-.4px;line-height:1.25}
@@ -563,7 +567,10 @@
     </div>
     <div class="head-right">
       <div id="paid-pill" class="pill"></div>
-      <div id="cloud-pill" class="pill cloud">🔌 Connect to GitHub</div>
+      <div id="cloud-status-slot" class="cloud-status-slot">
+        <div id="cloud-pill" class="pill cloud">🔌 Connect to GitHub</div>
+        <div class="pill cloud cloud-status-measure" aria-hidden="true">☁️ Saved</div>
+      </div>
       <button id="logout-btn" class="ghost" type="button" title="Log out">↩ Log out</button>
       <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark/light theme" title="Switch to dark theme">🌙</button>
       <button id="info-btn" class="info-btn" type="button" aria-label="Help and info" title="Help &amp; info" aria-haspopup="dialog">i</button>
@@ -926,7 +933,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-25</small></footer>
+  <footer><small>Website build: sync-pay-26</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -3046,19 +3053,20 @@ const toursSignature=ts=>JSON.stringify((ts||[]).map(t=>({id:String(t.id),name:S
 let isAdmin = false;
 function ghToken() { try { return localStorage.getItem(GH_TOKEN_KEY) || null; } catch (e) { return null; } }
 function setCloudStatus(s) {
-  const c = $('cloud-pill');
-  if (!c) return;
-  if (unsavedMemory && s !== 'off') { c.textContent = '⚠ Unsaved on this tab — export backup'; c.className = 'pill cloud warn'; return; }
-  if (isAdmin && adminToursBlocked && s !== 'off') { c.textContent = '⚠ Package changes need review'; c.className = 'pill cloud warn'; return; }
-  if (payUnavailable && !isAdmin && s !== 'off') { c.textContent = '⚠ Pay details or local cache need review'; c.className = 'pill cloud warn'; return; }
-  if((latestSyncConflict || latestRateReview) && s !== 'off')s='conflict';
+  const c=$('cloud-pill'), slot=$('cloud-status-slot');
+  if(!c || !slot)return;
+  const show=(text,classes,stable=false)=>{c.textContent=text;c.className=classes;slot.classList.toggle('stable',stable);};
+  if(unsavedMemory && s!=='off'){show('⚠ Unsaved on this tab — export backup','pill cloud warn');return;}
+  if(isAdmin && adminToursBlocked && s!=='off'){show('⚠ Package changes need review','pill cloud warn');return;}
+  if(payUnavailable && !isAdmin && s!=='off'){show('⚠ Pay details or local cache need review','pill cloud warn');return;}
+  if((latestSyncConflict || latestRateReview) && s!=='off')s='conflict';
   else if(s==='synced' && !isAdmin && workerJournal && workerJournal.dirty)s='pending';
-  if (s === 'synced') { c.textContent = '☁️ Saved'; c.className = 'pill cloud ok'; }
-  else if (s === 'saving') { c.textContent = '☁️ Saving…'; c.className = 'pill cloud'; }
-  else if (s === 'pending') { c.textContent = '☁️ Unsynced changes'; c.className = 'pill cloud warn'; }
-  else if (s === 'warn') { c.textContent = '⚠ Sync error'; c.className = 'pill cloud warn'; }
-  else if (s === 'conflict') { c.textContent = '⚠ Review sync conflict'; c.className = 'pill cloud warn'; }
-  else { c.textContent = '☁️ Cloud'; c.className = 'pill cloud'; }
+  if(s==='synced')show('☁️ Saved','pill cloud ok',true);
+  else if(s==='saving')show('☁️ Saving…','pill cloud saving',true);
+  else if(s==='pending')show('☁️ Unsynced changes','pill cloud warn');
+  else if(s==='warn')show('⚠ Sync error','pill cloud warn');
+  else if(s==='conflict')show('⚠ Review sync conflict','pill cloud warn');
+  else show('☁️ Cloud','pill cloud');
 }
 function renderGhUi() {
   const on = !!ghToken();
