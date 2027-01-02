@@ -123,8 +123,8 @@
   .e-tour{font-weight:600}
   .entry-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 70px rgba(0,0,0,.35)}
   .entry-dialog::backdrop{background:rgba(5,16,25,.62)}
-  #import-dialog[data-fallback="1"][open],#paid-range-dialog[data-fallback="1"][open],#report-download-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
-  #paid-range-overlay:not(.hidden),#report-download-overlay:not(.hidden){position:fixed;inset:0;background:rgba(5,16,25,.62);z-index:99}
+  #import-dialog[data-fallback="1"][open],#paid-range-dialog[data-fallback="1"][open],#report-download-dialog[data-fallback="1"][open],#logout-dialog[data-fallback="1"][open]{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;z-index:100}
+  #paid-range-overlay:not(.hidden),#report-download-overlay:not(.hidden),#logout-overlay:not(.hidden){position:fixed;inset:0;background:rgba(5,16,25,.62);z-index:99}
   .entry-dialog h2{font-size:19px;margin:0 0 8px}
   .entry-dialog input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
   .entry-dialog .field{margin:12px 0}
@@ -138,6 +138,8 @@
   .reopen-entry b{font-size:15px;overflow-wrap:anywhere}
   .reopen-entry .reopen-hours{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
   .reopen-dialog .hint{margin:0}
+  #logout-dialog:not([open]){display:none} #logout-dialog[data-fallback="1"][open]{display:block}
+  .logout-warning{margin-top:14px;padding:10px 12px;border:1px solid var(--dbl-line);border-radius:12px;background:var(--dbl-bg);color:var(--dbl);font-size:13px;line-height:1.5}
   .e-hours{font-weight:800;font-variant-numeric:tabular-nums}
   .chip{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
   .chip.paid{background:var(--paid-bg);color:var(--paid)}
@@ -259,17 +261,21 @@
   :root[data-theme="dark"] .theme-btn:hover,
   :root[data-theme="dark"] .info-btn:hover{background:#101d29}
   :root[data-theme="dark"] .empty{background:transparent}
-  /* Full-screen progress while the shared app initializes or signs in. */
-  .launch-screen{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;overflow:auto;padding:calc(32px + env(safe-area-inset-top,0px)) 24px calc(32px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 6%,#dceffc 0,transparent 54%),linear-gradient(165deg,#f6fbfe,#e5f1f8);text-align:center}
-  :root[data-theme="dark"] .launch-screen{background:radial-gradient(ellipse at 50% 5%,#133148 0,transparent 55%),linear-gradient(165deg,#0b1925,#050b11)}
-  .launch-content{width:min(100%,360px);margin:auto;display:flex;flex-direction:column;align-items:center}
-  .launch-logo{width:78px;height:78px;display:grid;place-items:center;border-radius:25px;background:linear-gradient(145deg,#3098db,#1769aa);color:white;font-size:42px;line-height:1;box-shadow:0 16px 36px rgba(12,94,155,.24)}
-  .launch-name{font-size:clamp(21px,5vw,27px);font-weight:750;line-height:1.15;letter-spacing:-.5px;margin:28px 0 0;color:var(--ink)}
-  .launch-status{margin-top:36px;display:flex;align-items:center;justify-content:center}
-  .launch-spinner{width:28px;height:28px;flex:none;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:launch-spin .85s linear infinite}
-  .launch-copy{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
-  @keyframes launch-spin{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){.launch-spinner{animation:none;border-right-color:var(--accent)}}
+  /* Opening screen: only the logo and the app name. The snowflake turns one arm
+     at a time while loading, so there is no separate spinner or status text. */
+  .launch-screen{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;background:var(--bg-top);transition:opacity .22s ease-out,visibility 0s}
+  .launch-screen.hidden{display:grid!important;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease-out,visibility 0s .22s}
+  .launch-mark{position:relative;display:flex;flex-direction:column;align-items:center;max-width:calc(100% - 48px);text-align:center}
+  .launch-logo{width:96px;height:96px;display:grid;place-items:center;border-radius:28px;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+  .launch-flake{width:48px;height:48px;overflow:visible;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;animation:launch-turn 2.4s cubic-bezier(.37,0,.63,1) infinite}
+  .launch-screen.hidden .launch-flake{animation-play-state:paused}
+  .launch-name{margin:24px 0 0;color:var(--ink);font-size:24px;font-weight:700;line-height:1.17;letter-spacing:-.01em;text-wrap:balance}
+  /* Empty while opening. It sits outside the layout so the logo never moves. */
+  .launch-note{position:absolute;top:calc(100% + 12px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 48px);margin:0;color:var(--muted);font-size:14px;line-height:1.4}
+  @keyframes launch-turn{to{transform:rotate(60deg)}}
+  @keyframes launch-fade{50%{opacity:.5}}
+  @media (prefers-reduced-motion:reduce){.launch-screen,.launch-screen.hidden{transition:none}.launch-flake{animation-name:launch-fade}}
+  @media print{.launch-screen,.launch-screen.hidden{display:none!important}}
   /* --- login gate --- */
   .gate{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px}
   .gate-card{max-width:540px;width:100%}
@@ -483,17 +489,17 @@
   }
 
 </style>
+<noscript><style>.launch-flake{animation:none}</style></noscript>
 </head>
 <body>
   <div id="launch-screen" class="launch-screen" role="status" aria-live="polite" aria-atomic="true">
-    <div class="launch-content">
-      <div class="launch-logo" aria-hidden="true">❄</div>
-      <h1 class="launch-name">Work Hour Records</h1>
-      <div class="launch-status">
-        <span class="launch-spinner" aria-hidden="true"></span>
-        <div class="launch-copy"><span id="launch-status-title" class="launch-status-title">Opening your app…</span><span id="launch-status-detail" class="launch-status-detail">Getting everything ready.</span></div>
+    <div class="launch-mark">
+      <div class="launch-logo" role="img" aria-label="Loading">
+        <svg class="launch-flake" viewBox="-24 -24 48 48" aria-hidden="true" focusable="false"><path d="M0 0L0 -22M-6.74 -17.26L0 -11.6L6.74 -17.26M0 0L19.05 -11M11.57 -14.47L10.05 -5.8L18.32 -2.79M0 0L19.05 11M18.32 2.79L10.05 5.8L11.57 14.47M0 0L0 22M6.74 17.26L0 11.6L-6.74 17.26M0 0L-19.05 11M-11.57 14.47L-10.05 5.8L-18.32 2.79M0 0L-19.05 -11M-18.32 -2.79L-10.05 -5.8L-11.57 -14.47"/></svg>
       </div>
-      <noscript><p class="hint">JavaScript is needed to open your records. Please enable it and reload.</p></noscript>
+      <p class="launch-name">Work Hour Records</p>
+      <p id="launch-note" class="launch-note"></p>
+      <noscript><p class="launch-note">Turn on JavaScript to open your records.</p></noscript>
     </div>
   </div>
   <!-- ============ LOGIN GATE ============ -->
@@ -604,6 +610,14 @@
       <button id="info-btn" class="info-btn" type="button" aria-label="Help and info" title="Help &amp; info" aria-haspopup="dialog">i</button>
     </div>
   </header>
+
+  <div id="logout-overlay" class="hidden" aria-hidden="true"></div>
+  <dialog id="logout-dialog" class="entry-dialog reopen-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-description logout-warning">
+    <h2 id="logout-title">Log out?</h2>
+    <p id="logout-description" class="hint"></p>
+    <p id="logout-warning" class="logout-warning hidden" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button id="logout-cancel" class="ghost" type="button">Cancel</button><button id="logout-confirm" class="primary" type="button">Log out</button></div>
+  </dialog>
 
   <nav class="tabs" id="main-tabs" role="tablist" aria-label="Sections">
     <button class="tab active" data-tab="new" role="tab">＋ New entry</button>
@@ -961,7 +975,7 @@
        href="https://github.com/mdraficode/rafi-work-hours-app/releases/latest/download/work-hour-records.apk"
        target="_blank" rel="noopener">⬇ Download app</a>
   </div>
-  <footer><small>Website build: sync-pay-28</small></footer>
+  <footer><small>Website build: sync-pay-30</small></footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -3446,19 +3460,17 @@ function closeGateInfo() {
   const b = $('gate-info-btn'); if (b) b.setAttribute('aria-expanded', 'false');
 }
 let launchSlowTimer=0,authOperationInProgress=false;
-function showLaunchScreen(title,detail) {
+// Opening shows no caption. Logging in, signing up, or an unusually slow load adds one short line.
+function showLaunchScreen(note) {
   clearTimeout(launchSlowTimer);
-  $('launch-status-title').textContent=title;
-  $('launch-status-detail').textContent=detail;
+  $('launch-note').textContent=note||'';
   $('launch-screen').classList.remove('hidden');
-  launchSlowTimer=setTimeout(()=>{
-    if(!$('launch-screen').classList.contains('hidden'))$('launch-status-detail').textContent='Taking longer than usual. Please check your connection.';
-  },12000);
+  launchSlowTimer=setTimeout(()=>{$('launch-note').textContent='Still loading. Check your connection.';},12000);
 }
 function hideLaunchScreen() { clearTimeout(launchSlowTimer);$('launch-screen').classList.add('hidden'); }
-function beginAuthLoading(title,detail) {
+function beginAuthLoading(note) {
   if(authOperationInProgress)return false;
-  authOperationInProgress=true;showLaunchScreen(title,detail);return true;
+  authOperationInProgress=true;showLaunchScreen(note);return true;
 }
 function afterNextPaint() {
   return new Promise(resolve=>{if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>setTimeout(resolve,0));else setTimeout(resolve,0);});
@@ -3581,10 +3593,52 @@ function enterAdmin() {
   a.classList.remove('hidden');
   hideLaunchScreen();
 }
+let pendingLogout=null;
+function logoutRisk() {
+  if(unsavedMemory)return 2;
+  if(!isAdmin && workerJournal && workerJournal.dirty)return 1;
+  return 0;
+}
+function renderLogoutRisk(risk) {
+  const warning=$('logout-warning'),confirmButton=$('logout-confirm');
+  warning.classList.toggle('hidden',risk===0);
+  warning.textContent=risk===2
+    ? 'Some changes could not be saved. Logging out may lose them. Cancel and export a backup first.'
+    : risk===1 ? 'Some changes have not synced. They are saved on this device, but not yet in the shared record.' : '';
+  confirmButton.textContent=risk===2?'Log out anyway':'Log out';
+  confirmButton.className=risk===2?'danger':'primary';
+}
+function closeLogoutPrompt(restoreFocus=true) {
+  const d=$('logout-dialog'),wasOpen=!!(d.open || d.hasAttribute('open'));
+  pendingLogout=null;
+  if(d.open && typeof d.close==='function')d.close();else d.removeAttribute('open');
+  d.removeAttribute('data-fallback');$('logout-overlay').classList.add('hidden');
+  if(wasOpen && restoreFocus && (myUser||isAdmin))$('logout-btn').focus();
+}
 function logout() {
-  if(unsavedMemory && !confirm('This tab has changes that could not be saved. Export a backup before logging out. Log out anyway?'))return;
-  const nm = isAdmin ? 'the Admin Panel' : (myUser ? myUser.name + "'s Work Record" : '');
-  if (nm && !confirm('Log out of ' + nm + '?')) return;
+  if(!(myUser||isAdmin))return;
+  const d=$('logout-dialog');if(d.open || d.hasAttribute('open'))return;
+  const name=isAdmin?'the Admin Panel':myUser.name+"'s Work Record";
+  $('logout-description').textContent='Log out of '+name+'?';
+  const risk=logoutRisk();renderLogoutRisk(risk);
+  pendingLogout={user:myUser,admin:isAdmin,journal:workerJournal,risk,openedAt:performance.now()};
+  if(typeof d.showModal==='function'){
+    try{d.showModal();}catch(e){d.dataset.fallback='1';$('logout-overlay').classList.remove('hidden');d.setAttribute('open','');}
+  }else{d.dataset.fallback='1';$('logout-overlay').classList.remove('hidden');d.setAttribute('open','');}
+  $('logout-cancel').focus();
+}
+function confirmLogout(ev) {
+  const p=pendingLogout;
+  if(!p || (ev && ev.isTrusted && performance.now()-p.openedAt<300))return;
+  if(p.user!==myUser || p.admin!==isAdmin || p.journal!==workerJournal){
+    closeLogoutPrompt(false);toast('The active session changed. Please review before logging out.');return;
+  }
+  const risk=logoutRisk();
+  if(risk>p.risk){p.risk=risk;p.openedAt=performance.now();renderLogoutRisk(risk);return;}
+  closeLogoutPrompt(false);
+  completeLogout();
+}
+function completeLogout() {
   resetRequestSerial++; resetFlow = null;
   keyOperationSerial++; // Ignore a key verification that finishes after logout.
   closeEntryEditor(); closeReopenPrompt(); closeDeleteEntryPrompt(); closePaidRangePrompt(); closeNotePop(); cancelPendingImport();
@@ -3614,7 +3668,7 @@ function clearLoginFailures() {
 async function doWorkerLogin() {
   const name = $('gl-name').value.trim(), pw = $('gl-pass').value;
   if (!name || !pw) { gateErr('Enter your name and password.'); return; }
-  if(!beginAuthLoading('Signing in…','Checking your details and opening your records.'))return;
+  if(!beginAuthLoading('Logging in…'))return;
   gateErr('');
   try {
     await afterNextPaint();
@@ -3632,14 +3686,14 @@ async function doWorkerLogin() {
     clearLoginFailures();
     $('gl-pass').value = '';
     await enterApp(u, gData);
-  } catch (e) { gateErr(e.message || 'Could not sign in. Please try again.'); }
+  } catch (e) { gateErr(e.message || 'Could not log in. Please try again.'); }
   finally { authOperationInProgress=false;hideLaunchScreen(); }
 }
 async function doWorkerSignup() {
   const name = $('gn-name').value.trim(), pw = $('gn-pass').value;
   if (name.length < 2) { gateErr('Enter your full name (at least 2 characters).'); return; }
   if (pw.length < 4) { gateErr('Choose a password with at least 4 characters.'); return; }
-  if(!beginAuthLoading('Creating your account…','Please wait while your account is prepared.'))return;
+  if(!beginAuthLoading('Creating your account…'))return;
   gateErr('');
   try {
     await afterNextPaint();
@@ -3679,7 +3733,7 @@ function renderAdminPane() {
 async function doAdminLogin() {
   const pw = $('ga-pass').value;
   if (!pw) { gateErr('Enter the admin password.'); return; }
-  if(!beginAuthLoading('Signing in…','Checking your details and opening the admin panel.'))return;
+  if(!beginAuthLoading('Logging in…'))return;
   gateErr('');
   try {
     await afterNextPaint();
@@ -3689,7 +3743,7 @@ async function doAdminLogin() {
     $('ga-pass').value = '';
     $('ga-fa').classList.add('hidden');
     enterAdmin();
-  } catch (e) { gateErr(e.message || 'Could not sign in. Please try again.'); }
+  } catch (e) { gateErr(e.message || 'Could not log in. Please try again.'); }
   finally { authOperationInProgress=false;hideLaunchScreen(); }
 }
 async function connectGateKey() {
@@ -4171,6 +4225,25 @@ $('glf-send').addEventListener('click', glfSend);
 $('glf-verify').addEventListener('click', glfVerify);
 $('glf-save').addEventListener('click', glfSave);
 $('logout-btn').addEventListener('click', logout);
+$('logout-cancel').addEventListener('click',()=>closeLogoutPrompt());
+$('logout-confirm').addEventListener('click',confirmLogout);
+$('logout-overlay').addEventListener('click',()=>closeLogoutPrompt());
+$('logout-dialog').addEventListener('cancel',e=>{e.preventDefault();closeLogoutPrompt();});
+$('logout-dialog').addEventListener('click',e=>{
+  if(e.target!==e.currentTarget)return;
+  const b=e.currentTarget.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeLogoutPrompt();
+});
+document.addEventListener('keydown',e=>{
+  const d=$('logout-dialog');if(!d.open && !d.hasAttribute('open'))return;
+  if(e.key==='Escape'){e.preventDefault();closeLogoutPrompt();return;}
+  if(e.key==='Tab' && d.dataset.fallback==='1'){
+    const first=$('logout-cancel'),last=$('logout-confirm'),active=document.activeElement;
+    if((e.shiftKey && (active===first || !d.contains(active))) || (!e.shiftKey && active===last)){
+      e.preventDefault();(e.shiftKey?last:first).focus();
+    }
+  }
+});
 /* ---------- events: app key (backup tab) ---------- */
 $('gh-connect').addEventListener('click', () => connectAdminKey($('gh-token').value));
 $('gh-token').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectAdminKey($('gh-token').value); });
@@ -4548,7 +4621,7 @@ async function refreshAppVersionNote() {
 (async function init() {
  try {
   applyTheme(initialTheme());
-  showLaunchScreen('Opening your app…','Getting everything ready.');
+  showLaunchScreen();
   await afterNextPaint();
   const years = dateRangeOptions();
   const now = new Date();
